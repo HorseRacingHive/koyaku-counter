@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>小役カウンター 音判定</title>
-<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。BIG中スイカ、フェザーランプやREG中サイドランプの色も記録できる。ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定、BIG・REGのワンタップボタン、ファンファーレの登録と照合、録音ファイルでの判定確認がある。暗い画面に赤と黄色の大きなボタン。">
+<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。BIG中スイカ、フェザーランプやREG中サイドランプの色も記録できる。レバー音で回転数も自動で数え、ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定、BIG・REGのワンタップボタン、ファンファーレの登録と照合、録音ファイルでの判定確認がある。暗い画面に赤と黄色の大きなボタン。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -163,7 +163,9 @@ input[type=range]{width:100%;accent-color:var(--red)}
 <div class="games">
   <label for="games">総ゲーム数</label>
   <input type="number" id="games" inputmode="numeric" min="0" placeholder="データカウンターの値">
+  <span id="gflash" style="color:var(--grn);font-weight:900;opacity:0;transition:opacity .3s;white-space:nowrap">+1G</span>
 </div>
+<p class="mute" style="margin-top:-6px">打ち始めにデータカウンターの値を入れておくと、レバー音で自動で増えていきます。ずれたら直接直してください。</p>
 <div id="board"></div>
 <p id="bonusRoles"></p>
 <div class="fix" id="fix" hidden>
@@ -200,6 +202,17 @@ input[type=range]{width:100%;accent-color:var(--red)}
 </style>
 <h2>判定の設定</h2>
 <div class="set">
+  <h3>回転数（レバー音）</h3>
+  <div class="chk"><input type="checkbox" id="autoGames"><label for="autoGames">レバー音で総ゲーム数を自動で数える</label></div>
+  <div>
+    <label for="levDb">レバー音とみなす音の跳ね上がり <span id="levDbL"></span></label>
+    <input type="range" id="levDb" min="4" max="25" step="1">
+    <p class="hint">直前0.3秒より急にこれだけ大きくなった瞬間をレバーとみなします（前のゲームから3.9秒以上空いているときだけ）。多く数えるなら上げ、取りこぼすなら下げます。</p>
+  </div>
+  <div class="chk"><input type="checkbox" id="fillGames"><label for="fillGames">取りこぼしを補う（間隔がリールウェイトのちょうど2倍・3倍なら、間に1〜2ゲームあったとみなす）</label></div>
+  <div class="chk"><input type="checkbox" id="gamesInBonus"><label for="gamesInBonus">ボーナス中のゲームも数える（データカウンターがボーナス中も数える店ならオン）</label></div>
+  <div class="chk"><input type="checkbox" id="onePerGame"><label for="onePerGame">払い出しは1ゲーム1回まで・レバー直後の音は払い出しにしない</label></div>
+
   <h3>払い出し（電子音）</h3>
   <div>
     <label for="freq">電子音の高さ <span id="freqL"></span></label>
@@ -299,7 +312,7 @@ const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
 const SLOTS=['bigP','bigW','reg','prem'];
-const DEF={v5:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
+const DEF={v5:true,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
   autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:true,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
@@ -406,9 +419,10 @@ function makeDetector(sr,H){
   let t=0,accP=0,accN=0,accM=0,nextTick=100,tick=0;const mh=[];let mBase=null;
   const hist=[],lv=[];let base=null,frac=0,curDb=-99,candStart=null,quietStart=null,inB=false,bStart=0,mute=0;
   const feats=[],cool={};let best=0,loud3=false;
+  const LK=Math.max(8,Math.round(300/hopMs)),ring=new Float32Array(LK);let ri=0,rn=0,lastG=-1e9,gid=0;
   const bur=makeBurster(hopMs,(ms,tt,pk)=>{
     if(mBase!==null&&pk<mBase+S.beepDb){H.quiet&&H.quiet(ms,tt,pk-mBase);return}
-    H.burst&&H.burst(ms,tt,inB)});
+    H.burst&&H.burst(ms,tt,inB,gid,tt-lastG)});
   function startB(tt,src,type){if(inB)return;inB=true;bStart=tt;quietStart=null;H.bstart&&H.bstart(tt,src,type)}
   function endB(tt,why){if(!inB)return;inB=false;candStart=null;H.bend&&H.bend(tt,(tt-bStart)/1000,why)}
   function music(db,mdb){
@@ -445,7 +459,16 @@ function makeDetector(sr,H){
   }
   return{
     feed(o){
-      t+=hopMs;bur.feed(o.c,o.m,t);accP+=o.p;accM+=o.m;accN++;
+      t+=hopMs;
+      { // レバー音（リールが回り出す音）：直前0.3秒の中央値より急に大きくなった瞬間、前のゲームから3.9秒以上空いていれば1ゲーム
+        const pd=10*Math.log10(o.p+1e-12);
+        if(rn>=LK){const a=Array.from(ring).sort((x,y)=>x-y),med=a[LK>>1];
+          if(pd-med>=S.levDb&&t-lastG>=3900){const dt=t-lastG;let n=1;
+            if(S.fillGames&&dt>=7900&&dt<=8600)n=2;else if(S.fillGames&&dt>=12000&&dt<=12800)n=3;
+            lastG=t;gid++;H.game&&H.game(t,n,inB)}}
+        ring[ri]=pd;ri=(ri+1)%LK;if(rn<LK)rn++;
+      }
+      bur.feed(o.c,o.m,t);accP+=o.p;accM+=o.m;accN++;
       if(t>=nextTick){nextTick+=100;music(10*Math.log10(accP/accN+1e-12),accM/accN);accP=accM=accN=0}
       if(o.feat){feats.push(o.feat);if(feats.length>keep)feats.shift();match()}
     },
@@ -466,9 +489,15 @@ let recent=[];
 function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* 払い出し1回 */
-function onBurst(ms,t){
+let lastPayGid=-1;
+function onBurst(ms,t,inB,gid,since){
   const {est,role,skip}=classify(ms);
   if(skip)return;
+  if(S.onePerGame&&S.autoGames&&gid>0&&!(S.cur&&S.cur.ok)){
+    if(since<500){log(`推定${est.toFixed(1)}枚の音を無視（レバー直後）`);save();renderAll();return}
+    if(gid===lastPayGid){log(`推定${est.toFixed(1)}枚の音を無視（同じゲームの2回目）`);save();renderAll();return}
+  }
+  lastPayGid=gid;
   const k=role?role.name:'__unk',name=role?role.name:'判定外';
   if(S.cur&&!S.cur.ok){S.cur.pend.push({k,est});log(`推定${est.toFixed(1)}枚 → ${name}（保留：ボーナス確定待ち）`);$('lastv').textContent=name+'（保留）';save();renderAll();return}
   const m=mode();
@@ -541,9 +570,9 @@ function fixLast(to){
 }
 
 /* ================= 表示 ================= */
-const SET=['freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
-const UNIT={freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
-const CHK=['autoSmall','countInBonus','autoMusic','autoEnd'];
+const SET=['levDb','freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
+const UNIT={levDb:' dB',freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
+const CHK=['autoGames','fillGames','gamesInBonus','onePerGame','autoSmall','countInBonus','autoMusic','autoEnd'];
 function syncSettings(){
   for(const k of SET){$(k).value=S[k];$(k+'L').textContent=(k==='msPer'?(+S[k]).toFixed(1):S[k])+UNIT[k]}
   for(const k of CHK)$(k).checked=!!S[k];
@@ -615,7 +644,15 @@ function renderRoles(){
 
 /* ================= マイク ================= */
 let ctx=null,stream=null,wake=null,det=null,lastC=-20;
-const H={burst:(ms,t)=>onBurst(ms,t),bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
+function onGame(t,n){
+  if(!S.autoGames)return;
+  if(S.cur&&S.cur.ok&&!S.gamesInBonus)return;
+  S.games=String((+S.games||0)+n);
+  if(document.activeElement!==$('games'))$('games').value=S.games;
+  const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
+  save();renderAll();
+}
+const H={game:onGame,burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
   match:(ty,t,s,inB)=>{log(`登録音が一致：${TYPES[ty]}（一致度${s.toFixed(2)}）`);if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
@@ -697,10 +734,14 @@ let fileRaw=null,fileX=null,busy=false;
 async function analyzeFile(){
   if(!fileRaw||busy)return;
   if(!fileX||fileX.freq!==S.freq){busy=true;fileX=await extractAll(fileRaw.data,fileRaw.sr,p=>$('fprog').textContent=p<1?`解析中… ${Math.round(p*100)}%`:'');busy=false}
-  const sr=fileX.sr,hopMs=HOP/sr*1000,ev=[],spans=[],bursts=[];let bs=null;
+  const sr=fileX.sr,hopMs=HOP/sr*1000,ev=[],spans=[],bursts=[];let bs=null,games=0,lpg=-1,fInB=false;
   const d=makeDetector(sr,{
+    game:(t,n,inB)=>{if(!inB||S.gamesInBonus)games+=n},
     quiet:(ms,t,rel)=>ev.push({t,s:`小さい払い出し音を無視（騒音より+${rel.toFixed(0)}dB・隣の台の可能性）`}),
-    burst:(ms,t,inB)=>{const c=classify(ms);if(!c.skip)bursts.push(t);ev.push({t,s:`推定${c.est.toFixed(1)}枚 → ${c.skip?'数えない（ベルの長さではない）':c.role?c.role.name:'判定外'}${inB?'（ボーナス中）':''}`,hl:!!c.role&&!inB})},
+    burst:(ms,t,inB,gid,since)=>{const c=classify(ms);let why=c.skip?'数えない（ベルの長さではない）':'';
+      if(!why&&S.onePerGame&&S.autoGames&&gid>0&&!inB){if(since<500)why='数えない（レバー直後）';else if(gid===lpg)why='数えない（同じゲームの2回目）'}
+      if(!why){bursts.push(t);if(!inB)lpg=gid}
+      ev.push({t,s:`推定${c.est.toFixed(1)}枚 → ${why||(c.role?c.role.name:'判定外')}${inB?'（ボーナス中）':''}`,hl:!why&&!!c.role&&!inB})},
     bstart:(t,src,ty)=>{bs=t;ev.push({t,s:src==='music'?'ボーナスの曲を検知':'ボーナス開始（登録音）'+(ty?TYPES[ty]:'')})},
     bend:(t,sec,why)=>{spans.push([bs,t]);ev.push({t,s:`ボーナス終了（${sec.toFixed(0)}秒・${sec<S.confirmSec?'確定前に止まった＝誤検知扱い':sec>=S.bigSec?'長さからBIG':'長さからREG'}）${why==='eof'?'※ファイル終端':''}`})},
     match:(ty,t,s,inB)=>{ev.push({t,s:`登録音が一致：${TYPES[ty]}（${s.toFixed(2)}）`});if(!inB)d.setBonus(true,'tpl',ty)}
@@ -709,7 +750,7 @@ async function analyzeFile(){
   ev.sort((a,b)=>a.t-b.t);
   draw(fileX.frames,hopMs,spans,bursts);
   const fmt=ms=>{const s=Math.max(0,ms)/1000;return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0')};
-  $('fres').innerHTML=ev.length?ev.map(e=>`<div>${fmt(e.t)}　${e.hl?'<b style="color:var(--yel)">':''}${esc(e.s)}${e.hl?'</b>':''}</div>`).join(''):'<p class="mute">何も検出されませんでした。</p>';
+  $('fres').innerHTML=`<p>回転数：約<b style="color:var(--grn)">${games}</b>ゲーム${S.autoGames?'':'（自動カウントはオフ）'}</p>`+(ev.length?ev.map(e=>`<div>${fmt(e.t)}　${e.hl?'<b style="color:var(--yel)">':''}${esc(e.s)}${e.hl?'</b>':''}</div>`).join(''):'<p class="mute">払い出しやボーナスは検出されませんでした。</p>');
 }
 function draw(fr,hopMs,spans,bursts){
   const cv=$('cv'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;if(!w)return;
