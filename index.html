@@ -54,7 +54,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .live{display:flex;gap:16px;align-items:center;background:var(--card);border-radius:16px;padding:14px;margin:10px 0}
 .live>div:last-child{flex:1}
 </style>
-<div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
+<div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bEnd2">ボーナス終了</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
 
 <h1>小役カウンター <span style="color:var(--red)">音判定</span></h1>
 <p class="mute">払い出しの電子音でベル・スイカを、ボーナスの曲と登録したファンファーレでボーナスを数えます。</p>
@@ -246,6 +246,18 @@ input[type=range]{width:100%;accent-color:var(--red)}
   <div class="chk"><input type="checkbox" id="autoSmall"><label for="autoSmall">スイカ・チェリーも自動で数える（オフのときはベルだけを自動で数え、短い音は無視します。スイカ・チェリーは＋ボタンで数えてください）</label></div>
   <div class="chk"><input type="checkbox" id="countInBonus"><label for="countInBonus">ボーナス中も払い出しを数える（BIG中スイカ用。曲の音で誤カウントすることがあります）</label></div>
 
+  <h3>ボーナスの終了</h3>
+  <div class="chk"><input type="checkbox" id="autoEndGames"><label for="autoEndGames">ボーナス中のゲーム数で自動で通常時に戻す（レバー音の自動カウントがオンのとき）</label></div>
+  <div>
+    <label for="bigG">BIGのゲーム数 <span id="bigGL"></span></label>
+    <input type="range" id="bigG" min="5" max="60" step="1">
+  </div>
+  <div>
+    <label for="regG">REGのゲーム数 <span id="regGL"></span></label>
+    <input type="range" id="regG" min="3" max="30" step="1">
+    <p class="hint">初期値は仮の値です。ボーナス終了ボタンで終えると、そのときの実際のゲーム数を覚えて自動で調整します。種類がわからないボーナスはBIGのゲーム数を使います。</p>
+  </div>
+
   <h3>ボーナスの検知</h3>
   <div class="chk"><input type="checkbox" id="autoMusic"><label for="autoMusic">ボーナスの曲を検知したら自動で切り替える（店内BGMで誤作動することがあるので初期設定はオフ。ファンファーレの登録とボタンだけでもボーナスは数えられます）</label></div>
   <div>
@@ -262,7 +274,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
     <input type="range" id="confirmSec" min="5" max="60" step="1">
     <p class="hint">曲の検知だけで切り替わったときは仮のボーナス中です。曲がこの時間続くか、登録音の一致やボタンで確定します。確定前に曲が止まったら誤検知とみなして、保留中のベルを通常時に戻します。</p>
   </div>
-  <div class="chk"><input type="checkbox" id="autoEnd"><label for="autoEnd">曲が止まったら自動で通常時に戻す</label></div>
+  <div class="chk"><input type="checkbox" id="autoEnd"><label for="autoEnd">曲が止まったら自動で通常時に戻す（騒音で判断を誤りやすいので初期設定はオフ。ゲーム数での自動終了を使ってください）</label></div>
   <div>
     <label for="musEnd">曲が止まったと判断する時間 <span id="musEndL"></span></label>
     <input type="range" id="musEnd" min="2" max="15" step="0.5">
@@ -312,8 +324,8 @@ const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
 const SLOTS=['bigP','bigW','reg','prem'];
-const DEF={v5:true,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
-  autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:true,musEnd:5,bigSec:70,tplThr:0.55,
+const DEF={v6:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
+  autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
   hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
@@ -327,6 +339,7 @@ function load(d){
   S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,prem:0},S.bon||{});
   S.tpl=S.tpl||{};
   if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
+  if(!S.v6){S.v6=true;S.autoEnd=false}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
   S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
@@ -473,7 +486,7 @@ function makeDetector(sr,H){
       if(o.feat){feats.push(o.feat);if(feats.length>keep)feats.shift();match()}
     },
     flush(){bur.flush();if(inB)endB(t,'eof')},
-    setBonus(on,src,type){if(on)startB(t,src,type);else endB(t,'manual')},
+    setBonus(on,src,type){if(on)startB(t,src,type);else endB(t,src||'manual')},
     cancel(){inB=false;candStart=null;mute=t+30000},
     template(){return pickLoudest(feats,tplLen(sr))},
     get t(){return t},get inB(){return inB},get frac(){return frac},get best(){return best},
@@ -541,12 +554,15 @@ function resolvePend(asBonus){
 function onBonusTick(t,sec){
   if(S.cur&&!S.cur.ok&&sec>=S.confirmSec){S.cur.ok=true;resolvePend(true);log(`ボーナス確定（曲が${S.confirmSec}秒続いた）`);save();renderAll()}
 }
-function onBonusEnd(t,sec){
+function onBonusEnd(t,sec,why){
   if(!S.cur)return;
+  if(S.cur.ok&&why==='manual'&&S.cur.g>=3){ // 手動で終えたときは実際のゲーム数を覚える
+    const g=S.cur.g;if(S.cur.type==='reg')S.regG=Math.round(S.regG*0.5+g*0.5);else if(S.cur.type)S.bigG=Math.round(S.bigG*0.5+g*0.5);
+  }
   if(!S.cur.ok){resolvePend(false);log(`曲が${sec.toFixed(0)}秒で止まったので誤検知とみなし、通常時に戻しました`);S.cur=null;save();renderAll();return}
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
-  log(`${TYPES[ty]} 終了（${sec.toFixed(0)}秒）`);
+  log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・ゲーム数で自動終了':''}）`);
   S.ask={reg:ty==='reg'};
   S.cur=null;vib(60);save();renderAll();
 }
@@ -570,9 +586,9 @@ function fixLast(to){
 }
 
 /* ================= 表示 ================= */
-const SET=['levDb','freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
-const UNIT={levDb:' dB',freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
-const CHK=['autoGames','fillGames','gamesInBonus','onePerGame','autoSmall','countInBonus','autoMusic','autoEnd'];
+const SET=['bigG','regG','levDb','freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
+const UNIT={bigG:' ゲーム',regG:' ゲーム',levDb:' dB',freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
+const CHK=['autoEndGames','autoGames','fillGames','gamesInBonus','onePerGame','autoSmall','countInBonus','autoMusic','autoEnd'];
 function syncSettings(){
   for(const k of SET){$(k).value=S[k];$(k+'L').textContent=(k==='msPer'?(+S[k]).toFixed(1):S[k])+UNIT[k]}
   for(const k of CHK)$(k).checked=!!S[k];
@@ -624,9 +640,10 @@ function renderBanner(){
   if(!S.cur){b.hidden=true;return}
   b.hidden=false;b.classList.toggle('tent',!S.cur.ok);
   const sec=Math.round((Date.now()-S.cur.wall)/1000);
-  $('bSuika').hidden=!(S.cur.ok&&S.cur.type!=='reg');
+  $('bSuika').hidden=!(S.cur.ok&&S.cur.type!=='reg');$('bEnd2').hidden=!S.cur.ok;
   $('bTitle').textContent=S.cur.ok?(S.cur.type?TYPES[S.cur.type]:'ボーナス中'):'ボーナスの曲を検知（仮）';
-  $('bSub').textContent=`${sec}秒経過`+(S.cur.ok?'・通常時のカウントは止めています':`・ベルは保留中（${S.cur.pend.length}件）`);
+  const gtxt=S.cur.ok&&S.autoGames?`${S.cur.g||0}ゲーム目`+(S.autoEndGames?`（${bonusLimit()}ゲームで自動終了）`:'')+'・':'';
+  $('bSub').textContent=gtxt+`${sec}秒経過`+(S.cur.ok?'・通常時のカウントは止めています':`・ベルは保留中（${S.cur.pend.length}件）`);
 }
 function renderSlots(){
   $('slots').innerHTML=SLOTS.map(k=>{const has=S.tpl[k]&&S.tpl[k].length;
@@ -644,9 +661,18 @@ function renderRoles(){
 
 /* ================= マイク ================= */
 let ctx=null,stream=null,wake=null,det=null,lastC=-20;
+function bonusLimit(){return S.cur&&S.cur.type==='reg'?S.regG:S.bigG}
 function onGame(t,n){
   if(!S.autoGames)return;
-  if(S.cur&&S.cur.ok&&!S.gamesInBonus)return;
+  if(S.cur&&S.cur.ok){
+    S.cur.g=(S.cur.g||0)+n;
+    if(S.autoEndGames&&S.cur.g>bonusLimit()){
+      // 上限を超えたレバー＝ボーナス後の最初の通常ゲーム
+      const extra=S.cur.g-bonusLimit();S.cur.g=bonusLimit();
+      if(det&&det.inB)det.setBonus(false,'games');else onBonusEnd(null,(Date.now()-S.cur.wall)/1000,'games');
+      n=extra;
+    }else if(!S.gamesInBonus){save();renderBanner();return}
+  }
   S.games=String((+S.games||0)+n);
   if(document.activeElement!==$('games'))$('games').value=S.games;
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
@@ -795,7 +821,8 @@ function typeBtn(ty){if(det&&!S.cur)det.setBonus(true,'manual',ty);else setType(
 $('tBigP').addEventListener('click',()=>typeBtn('bigP'));
 $('tBigW').addEventListener('click',()=>typeBtn('bigW'));
 $('tReg').addEventListener('click',()=>typeBtn('reg'));
-$('bEnd').addEventListener('click',()=>{if(det&&det.inB)det.setBonus(false);else if(S.cur)onBonusEnd(null,(Date.now()-S.cur.wall)/1000)});
+function endBonusManual(){if(det&&det.inB)det.setBonus(false,'manual');else if(S.cur)onBonusEnd(null,(Date.now()-S.cur.wall)/1000,'manual')}
+$('bEnd').addEventListener('click',endBonusManual);$('bEnd2').addEventListener('click',endBonusManual);
 $('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b){addCount(b.dataset.k,+b.dataset.d,'normal');save();renderAll()}});
 $('bonBoard').addEventListener('click',e=>{const b=e.target.closest('button[data-b]');if(b){S.bon[b.dataset.b]=Math.max(0,S.bon[b.dataset.b]+(+b.dataset.d));save();renderAll()}});
 $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(b)fixLast(b.dataset.fix)});
