@@ -234,7 +234,8 @@ input[type=range]{width:100%;accent-color:var(--red)}
   </div>
   <div>
     <label for="grp">払い出しの区切り <span id="grpL"></span></label>
-    <input type="range" id="grp" min="80" max="500" step="10">
+    <input type="range" id="grp" min="60" max="500" step="5">
+    <p class="hint">「ピッ」の途切れがこれより短ければ、同じ払い出しの続きとみなします。払い出しは約80ms間隔で途切れずに鳴るので、短めにしておくと、間隔がばらつくメダル投入やMAXベットの音をつなげずに済みます。</p>
   </div>
   <div>
     <label for="msPer">1枚あたりの鳴っている時間 <span id="msPerL"></span></label>
@@ -327,7 +328,7 @@ const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
 const SLOTS=['bigP','bigW','reg','prem'];
-const DEF={v6:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
+const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
   autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
@@ -343,6 +344,7 @@ function load(d){
   S.tpl=S.tpl||{};
   if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
   if(!S.v6){S.v6=true;S.autoEnd=false}
+  if(!S.v7){S.v7=true;if(S.grp>=120)S.grp=90}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
   S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
