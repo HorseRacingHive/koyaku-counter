@@ -163,6 +163,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 <div class="games">
   <label for="games">総ゲーム数</label>
   <input type="number" id="games" inputmode="numeric" min="0" placeholder="データカウンターの値">
+  <button type="button" data-g="-1" style="padding:0 10px;white-space:nowrap">−1G</button><button type="button" data-g="1" style="padding:0 10px;white-space:nowrap">＋1G</button>
   <span id="gflash" style="color:var(--grn);font-weight:900;opacity:0;transition:opacity .3s;white-space:nowrap">+1G</span>
 </div>
 <p class="mute" style="margin-top:-6px">打ち始めにデータカウンターの値を入れておくと、レバー音で自動で増えていきます。ずれたら直接直してください。</p>
@@ -633,6 +634,7 @@ function renderHint(){
   $('ask').hidden=false;
   const row=(kind,q)=>`<p>${q}</p><div class="colors">${COLORS.map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
   $('ask').innerHTML=(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
+    (A.games?'':`<p>データカウンターの総ゲーム数（ずれていたら合わせる）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askG" inputmode="numeric" min="0" value="${esc(S.games)}" style="flex:1"><button type="button" data-ask="games">合わせる</button></div>`)+
     `<button type="button" data-ask="close">閉じる</button>`;
 }
 function renderBanner(){
@@ -812,11 +814,15 @@ document.querySelector('.hintbox').addEventListener('click',e=>{
 $('ask').addEventListener('click',e=>{
   const b=e.target.closest('[data-ask]');if(!b||!S.ask)return;
   if(b.dataset.ask==='close'){S.ask=null}
+  else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
+    if(S.ask.feather&&(!S.ask.reg||S.ask.side))S.ask=null}
   else{const [k,col]=b.dataset.ask.split(':');S.hint[k][col]++;S.ask[k]=true;
     const nm=COLORS.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
-    if(S.ask.feather&&(!S.ask.reg||S.ask.side))S.ask=null}
+    if(S.ask.feather&&(!S.ask.reg||S.ask.side)&&S.ask.games)S.ask=null}
   save();renderAll();
 });
+document.querySelector('.games').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;
+  S.games=String(Math.max(0,(+S.games||0)+(+b.dataset.g)));$('games').value=S.games;save();renderAll()});
 function typeBtn(ty){if(det&&!S.cur)det.setBonus(true,'manual',ty);else setType(ty)}
 $('tBigP').addEventListener('click',()=>typeBtn('bigP'));
 $('tBigW').addEventListener('click',()=>typeBtn('bigW'));
