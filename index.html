@@ -60,6 +60,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 <p class="mute">払い出しの電子音でベル・スイカを、ボーナスの曲と登録したファンファーレでボーナスを数えます。</p>
 
 <button id="go" type="button">マイク開始</button>
+<div class="row" style="margin:6px 0"><button type="button" id="recBtn" style="flex:1" disabled>診断用に録音</button><span id="recOut" class="row"></span></div>
 <p id="micMsg" class="mute"></p>
 
 <div class="live">
@@ -229,10 +230,11 @@ input[type=range]{width:100%;accent-color:var(--red)}
     <input type="range" id="minMs" min="10" max="150" step="5">
     <p class="hint">これより短いものは騒音として無視します。初期値ではチェリー（2枚）も無視されます。</p>
   </div>
+  <div class="chk"><input type="checkbox" id="autoSmall"><label for="autoSmall">スイカ・チェリーも自動で数える（オフのときはベルだけを自動で数え、短い音は無視します。スイカ・チェリーは＋ボタンで数えてください）</label></div>
   <div class="chk"><input type="checkbox" id="countInBonus"><label for="countInBonus">ボーナス中も払い出しを数える（BIG中スイカ用。曲の音で誤カウントすることがあります）</label></div>
 
   <h3>ボーナスの検知</h3>
-  <div class="chk"><input type="checkbox" id="autoMusic"><label for="autoMusic">ボーナスの曲を検知したら自動で切り替える</label></div>
+  <div class="chk"><input type="checkbox" id="autoMusic"><label for="autoMusic">ボーナスの曲を検知したら自動で切り替える（店内BGMで誤作動することがあるので初期設定はオフ。ファンファーレの登録とボタンだけでもボーナスは数えられます）</label></div>
   <div>
     <label for="musDb">自分の台とみなす音量差 <span id="musDbL"></span></label>
     <input type="range" id="musDb" min="4" max="30" step="1">
@@ -286,7 +288,7 @@ input[type=file]{font-size:15px;width:100%}
 <div id="fres"></div>
 
 <h2>メモ</h2>
-<p class="mute">スマホは下皿のスピーカーにくっつけてください。自分の台の音が大きく入るほど、隣の台と間違えにくくなります。クレジットは41枚以下で打ってください（あふれた分はメダルで出て電子音が鳴りません）。このページをホーム画面に追加すると、アプリとして全画面で使えます（iPhoneはSafariの共有ボタン →「ホーム画面に追加」）。録音や自動判別のアプリを禁止しているホールもあるので、使う前に確認してください。</p>
+<p class="mute">うまく数えられないときは、マイク開始中に「診断用に録音」を押して打ち、止めたら「録音を保存・共有」で保存してください。下の履歴（＋−や修正ボタンを押した記録）と合わせると、どこでずれたかを調べられます。スマホは下皿のスピーカーにくっつけてください。自分の台の音が大きく入るほど、隣の台と間違えにくくなります。クレジットは41枚以下で打ってください（あふれた分はメダルで出て電子音が鳴りません）。このページをホーム画面に追加すると、アプリとして全画面で使えます（iPhoneはSafariの共有ボタン →「ホーム画面に追加」）。録音や自動判別のアプリを禁止しているホールもあるので、使う前に確認してください。</p>
 </main>
 
 <script>
@@ -297,8 +299,8 @@ const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
 const SLOTS=['bigP','bigW','reg','prem'];
-const DEF={freq:1950,thr:10,beepDb:22,grp:150,msPer:20,minMs:60,countInBonus:true,
-  autoMusic:true,musDb:12,musStart:3,confirmSec:20,autoEnd:true,musEnd:5,bigSec:70,tplThr:0.55,
+const DEF={v5:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:150,msPer:20,minMs:60,countInBonus:true,
+  autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:true,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
   hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
@@ -311,6 +313,7 @@ function load(d){
   S.counts=Object.assign({normal:{},bonus:{}},S.counts||{});
   S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,prem:0},S.bon||{});
   S.tpl=S.tpl||{};
+  if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
   S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
@@ -376,7 +379,12 @@ function makeBurster(frameMs,onBurst){
   };
 }
 function classify(ms){
-  const est=ms/S.msPer;let best=null,bd=1e9;
+  const est=ms/S.msPer;
+  if(!S.autoSmall){
+    const top=S.roles.filter(r=>+r.n>0).reduce((a,r)=>!a||+r.n>+a.n?r:a,null);
+    return top&&est>=top.n*0.7&&est<=top.n*1.5?{est,role:top}:{est,role:null,skip:true};
+  }
+  let best=null,bd=1e9;
   for(const r of S.roles){if(r.n===''||!(+r.n>0))continue;const d=Math.abs(est-r.n);if(d<bd){bd=d;best=r}}
   return{est,role:best&&bd<=Math.max(1.5,best.n*0.2)?best:null};
 }
@@ -459,7 +467,8 @@ function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* 払い出し1回 */
 function onBurst(ms,t){
-  const {est,role}=classify(ms);
+  const {est,role,skip}=classify(ms);
+  if(skip)return;
   const k=role?role.name:'__unk',name=role?role.name:'判定外';
   if(S.cur&&!S.cur.ok){S.cur.pend.push({k,est});log(`推定${est.toFixed(1)}枚 → ${name}（保留：ボーナス確定待ち）`);$('lastv').textContent=name+'（保留）';save();renderAll();return}
   const m=mode();
@@ -534,7 +543,7 @@ function fixLast(to){
 /* ================= 表示 ================= */
 const SET=['freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
 const UNIT={freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
-const CHK=['countInBonus','autoMusic','autoEnd'];
+const CHK=['autoSmall','countInBonus','autoMusic','autoEnd'];
 function syncSettings(){
   for(const k of SET){$(k).value=S[k];$(k+'L').textContent=(k==='msPer'?(+S[k]).toFixed(1):S[k])+UNIT[k]}
   for(const k of CHK)$(k).checked=!!S[k];
@@ -622,15 +631,39 @@ async function start(){
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
   };
   src.connect(proc);proc.connect(ctx.destination);
-  $('go').textContent='停止';$('go').classList.add('on');
+  $('go').textContent='停止';$('go').classList.add('on');$('recBtn').disabled=false;
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   renderSlots();loop();
 }
+let rec=null,chunks=[],recT0=0;
+function recToggle(){
+  if(!stream)return;
+  if(rec){rec.stop();return}
+  if(!window.MediaRecorder){$('micMsg').textContent='この端末では録音を保存できません。';return}
+  const mt=['audio/mp4','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  try{rec=new MediaRecorder(stream,mt?{mimeType:mt}:{})}catch(e){$('micMsg').textContent='録音を始められませんでした。';rec=null;return}
+  chunks=[];recT0=Date.now();
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onstop=()=>{
+    const type=rec.mimeType||'audio/mp4',blob=new Blob(chunks,{type}),ext=type.includes('webm')?'webm':'m4a';
+    const d=new Date(recT0),pad=n=>String(n).padStart(2,'0');
+    const name=`koyaku-${d.getMonth()+1}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
+    rec=null;$('recBtn').textContent='診断用に録音';log('診断用の録音を停止');
+    const file=new File([blob],name,{type}),url=URL.createObjectURL(blob);
+    $('recOut').innerHTML='';
+    const b=document.createElement('button');b.type='button';b.textContent='録音を保存・共有';
+    b.onclick=async()=>{try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
+      const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()};
+    $('recOut').appendChild(b);renderAll();
+  };
+  rec.start(1000);$('recBtn').textContent='録音を止める（0:00）';log('診断用の録音を開始');renderAll();
+}
 function stop(){
+  try{rec&&rec.stop()}catch(e){}
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}
   try{wake&&wake.release()}catch(e){}
-  ctx=stream=wake=det=null;$('go').textContent='マイク開始';$('go').classList.remove('on');
+  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('go').textContent='マイク開始';$('go').classList.remove('on');
   for(const k of['cv1','lvv','frv','mtv'])$(k).textContent='—';$('bar').style.width='0';renderSlots();
 }
 let lastBanner=0;
@@ -642,6 +675,7 @@ function loop(){
   $('frv').textContent=Math.round(det.frac*100)+'%';
   $('mtv').textContent=Object.keys(S.tpl).length?det.best.toFixed(2):'未登録';
   const now=performance.now();if(S.cur&&now-lastBanner>1000){lastBanner=now;renderBanner()}
+  if(rec){const s=Math.floor((Date.now()-recT0)/1000);$('recBtn').textContent=`録音を止める（${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}）`}
   requestAnimationFrame(loop);
 }
 
@@ -666,7 +700,7 @@ async function analyzeFile(){
   const sr=fileX.sr,hopMs=HOP/sr*1000,ev=[],spans=[],bursts=[];let bs=null;
   const d=makeDetector(sr,{
     quiet:(ms,t,rel)=>ev.push({t,s:`小さい払い出し音を無視（騒音より+${rel.toFixed(0)}dB・隣の台の可能性）`}),
-    burst:(ms,t,inB)=>{const c=classify(ms);bursts.push(t);ev.push({t,s:`推定${c.est.toFixed(1)}枚 → ${c.role?c.role.name:'判定外'}${inB?'（ボーナス中）':''}`,hl:!!c.role&&!inB})},
+    burst:(ms,t,inB)=>{const c=classify(ms);if(!c.skip)bursts.push(t);ev.push({t,s:`推定${c.est.toFixed(1)}枚 → ${c.skip?'数えない（ベルの長さではない）':c.role?c.role.name:'判定外'}${inB?'（ボーナス中）':''}`,hl:!!c.role&&!inB})},
     bstart:(t,src,ty)=>{bs=t;ev.push({t,s:src==='music'?'ボーナスの曲を検知':'ボーナス開始（登録音）'+(ty?TYPES[ty]:'')})},
     bend:(t,sec,why)=>{spans.push([bs,t]);ev.push({t,s:`ボーナス終了（${sec.toFixed(0)}秒・${sec<S.confirmSec?'確定前に止まった＝誤検知扱い':sec>=S.bigSec?'長さからBIG':'長さからREG'}）${why==='eof'?'※ファイル終端':''}`})},
     match:(ty,t,s,inB)=>{ev.push({t,s:`登録音が一致：${TYPES[ty]}（${s.toFixed(2)}）`});if(!inB)d.setBonus(true,'tpl',ty)}
@@ -697,6 +731,7 @@ $('file').addEventListener('change',async e=>{
 
 /* ================= イベント ================= */
 $('go').addEventListener('click',()=>ctx?stop():start());
+$('recBtn').addEventListener('click',recToggle);
 $('bCancel').addEventListener('click',cancelBonus);
 $('bSuika').addEventListener('click',()=>{S.hint.bigSuika++;log('BIG中スイカ +1');save();renderAll()});
 document.querySelector('.hintbox').addEventListener('click',e=>{
