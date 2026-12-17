@@ -57,7 +57,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 <div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bEnd2">ボーナス終了</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
 
 <h1>小役カウンター <span style="color:var(--red)">音判定</span></h1>
-<p class="mute">払い出しの電子音でベル・スイカを、ボーナスの曲と登録したファンファーレでボーナスを数えます。</p>
+<p class="mute">払い出しの電子音でベルを、レバー音で回転数を、登録したファンファーレとボタンでボーナスを数えます。</p>
 
 <button id="go" type="button">マイク開始</button>
 <div class="row" style="margin:6px 0"><button type="button" id="recBtn" style="flex:1" disabled>診断用に録音</button><span id="recOut" class="row"></span></div>
@@ -70,6 +70,43 @@ input[type=range]{width:100%;accent-color:var(--red)}
     <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span></div>
   </div>
 </div>
+<style>
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.role{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.role .nm{font-weight:700}
+.role .nm small{color:var(--mute);font-weight:400;margin-left:6px}
+.role .ct{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.role .pr{color:var(--yel);font-size:15px;font-variant-numeric:tabular-nums}
+.role .bt{display:flex;gap:6px;grid-row:span 2}
+.role .bt button{width:48px;padding:0;font-size:22px;font-weight:700}
+.role.unk .ct{color:var(--mute)}
+.games{display:flex;gap:8px;align-items:center;margin:12px 0}
+.games label{white-space:nowrap;flex:none}
+.games input{flex:1;width:auto;min-width:4em}
+.games button{flex:none}
+.fix{background:var(--card);border:1px solid var(--yel);border-radius:16px;padding:12px 14px;margin:10px 0}
+.fix p{margin:0 0 8px}
+.fix .row button{flex:1 1 auto}
+#bonusRoles{font-size:14px;color:var(--mute);margin:8px 0}
+#log{list-style:none;padding:0;margin:8px 0;font-size:14px;max-height:200px;overflow:auto;border-top:1px solid var(--line)}
+#log li{padding:6px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+#log li b{color:var(--yel)}
+</style>
+<h2>小役（通常時）</h2>
+<div class="games">
+  <label for="games">総ゲーム数</label>
+  <input type="number" id="games" inputmode="numeric" min="0" placeholder="データカウンターの値">
+  <button type="button" data-g="-1" style="padding:0 10px;white-space:nowrap">−1G</button><button type="button" data-g="1" style="padding:0 10px;white-space:nowrap">＋1G</button>
+  <span id="gflash" style="color:var(--grn);font-weight:900;opacity:0;transition:opacity .3s;white-space:nowrap">+1G</span>
+</div>
+<p class="mute" style="margin-top:-6px">打ち始めにデータカウンターの値を入れておくと、レバー音で自動で増えていきます。ずれたら直接直してください。</p>
+<div id="board"></div>
+<p id="bonusRoles"></p>
+<div class="fix" id="fix" hidden>
+  <p id="fixMsg"></p>
+  <div class="row" id="fixBtns"></div>
+</div>
+<ul id="log"></ul>
 
 <style>
 .bon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
@@ -120,6 +157,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .cc button.m{min-height:36px;padding:0;font-size:16px}
 .cc small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 </style>
+<button type="button" id="reset" style="margin:10px 0">カウントをリセット</button>
 <div class="ask" id="ask" hidden></div>
 <h2>設定示唆</h2>
 <div class="hintbox">
@@ -139,42 +177,6 @@ input[type=range]{width:100%;accent-color:var(--red)}
   <p class="mute" style="margin:0">色をタップで+1、下の−で1減らします。</p>
 </div>
 
-<style>
-#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
-.role{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
-.role .nm{font-weight:700}
-.role .nm small{color:var(--mute);font-weight:400;margin-left:6px}
-.role .ct{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-.role .pr{color:var(--yel);font-size:15px;font-variant-numeric:tabular-nums}
-.role .bt{display:flex;gap:6px;grid-row:span 2}
-.role .bt button{width:48px;padding:0;font-size:22px;font-weight:700}
-.role.unk .ct{color:var(--mute)}
-.games{display:flex;gap:8px;align-items:center;margin:12px 0}
-.games label{white-space:nowrap}
-.fix{background:var(--card);border:1px solid var(--yel);border-radius:16px;padding:12px 14px;margin:10px 0}
-.fix p{margin:0 0 8px}
-.fix .row button{flex:1 1 auto}
-#bonusRoles{font-size:14px;color:var(--mute);margin:8px 0}
-#log{list-style:none;padding:0;margin:8px 0;font-size:14px;max-height:200px;overflow:auto;border-top:1px solid var(--line)}
-#log li{padding:6px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-#log li b{color:var(--yel)}
-</style>
-<h2>小役（通常時）</h2>
-<div class="games">
-  <label for="games">総ゲーム数</label>
-  <input type="number" id="games" inputmode="numeric" min="0" placeholder="データカウンターの値">
-  <button type="button" data-g="-1" style="padding:0 10px;white-space:nowrap">−1G</button><button type="button" data-g="1" style="padding:0 10px;white-space:nowrap">＋1G</button>
-  <span id="gflash" style="color:var(--grn);font-weight:900;opacity:0;transition:opacity .3s;white-space:nowrap">+1G</span>
-</div>
-<p class="mute" style="margin-top:-6px">打ち始めにデータカウンターの値を入れておくと、レバー音で自動で増えていきます。ずれたら直接直してください。</p>
-<div id="board"></div>
-<p id="bonusRoles"></p>
-<div class="fix" id="fix" hidden>
-  <p id="fixMsg"></p>
-  <div class="row" id="fixBtns"></div>
-</div>
-<ul id="log"></ul>
-<button type="button" id="reset">カウントをリセット</button>
 
 <style>
 .reg{display:grid;gap:8px}
