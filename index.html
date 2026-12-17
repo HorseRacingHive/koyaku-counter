@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>小役カウンター 音判定</title>
-<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定、BIG・REGのワンタップボタン、ファンファーレの登録と照合、録音ファイルでの判定確認がある。暗い画面に赤と黄色の大きなボタン。">
+<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。BIG中スイカ、フェザーランプやREG中サイドランプの色も記録できる。ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定、BIG・REGのワンタップボタン、ファンファーレの登録と照合、録音ファイルでの判定確認がある。暗い画面に赤と黄色の大きなボタン。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -54,7 +54,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .live{display:flex;gap:16px;align-items:center;background:var(--card);border-radius:16px;padding:14px;margin:10px 0}
 .live>div:last-child{flex:1}
 </style>
-<div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
+<div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
 
 <h1>小役カウンター <span style="color:var(--red)">音判定</span></h1>
 <p class="mute">払い出しの電子音でベル・スイカを、ボーナスの曲と登録したファンファーレでボーナスを数えます。</p>
@@ -100,6 +100,43 @@ input[type=range]{width:100%;accent-color:var(--red)}
   <div><small>合算</small><b id="sSum">0</b><i id="pSum">—</i></div>
 </div>
 <div id="bonBoard"></div>
+
+<style>
+.ask{background:var(--card);border:2px solid var(--yel);border-radius:16px;padding:12px 14px;margin:10px 0}
+.ask p{margin:0 0 8px;font-weight:700}
+.colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.colors button{min-height:52px;padding:0;font-weight:900;color:#111;border:0}
+.hintbox{display:grid;gap:12px;background:var(--card);border-radius:16px;padding:12px 14px}
+.hintbox h3{margin:0 0 6px;font-size:15px}
+.hrow{display:flex;align-items:center;gap:8px}
+.hrow .v{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;min-width:2ch}
+.hrow .r{flex:1;color:var(--yel);font-size:14px}
+.hrow button{width:48px;padding:0;font-size:22px;font-weight:700}
+.cc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.cc div{display:grid;gap:4px;text-align:center}
+.cc button.c{min-height:56px;padding:0;border:0;color:#111;font-weight:900;font-size:13px;line-height:1.2}
+.cc button.c b{display:block;font-size:22px}
+.cc button.m{min-height:36px;padding:0;font-size:16px}
+.cc small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+</style>
+<div class="ask" id="ask" hidden></div>
+<h2>設定示唆</h2>
+<div class="hintbox">
+  <div>
+    <h3>BIG中スイカ</h3>
+    <div class="hrow"><span class="v" id="hSuika">0</span><span class="r" id="hSuikaR"></span>
+      <button type="button" data-hs="-1" aria-label="BIG中スイカを1減らす">−</button><button type="button" data-hs="1" aria-label="BIG中スイカを1増やす">＋</button></div>
+  </div>
+  <div>
+    <h3>フェザーランプ（ボーナス終了時）</h3>
+    <div class="cc" id="hFeather"></div>
+  </div>
+  <div>
+    <h3>REG中サイドランプ（スイカ揃い時）</h3>
+    <div class="cc" id="hSide"></div>
+  </div>
+  <p class="mute" style="margin:0">色をタップで+1、下の−で1減らします。</p>
+</div>
 
 <style>
 #board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
@@ -263,7 +300,8 @@ const SLOTS=['bigP','bigW','reg','prem'];
 const DEF={freq:1950,thr:10,beepDb:22,grp:150,msPer:20,minMs:60,countInBonus:true,
   autoMusic:true,musDb:12,musStart:3,confirmSec:20,autoEnd:true,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
-  cur:null,tpl:{},log:[],last:null};
+  cur:null,tpl:{},log:[],last:null,ask:null,
+  hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
 let S;
 function load(d){
   let s=d&&d.roles?d:null;
@@ -273,6 +311,9 @@ function load(d){
   S.counts=Object.assign({normal:{},bonus:{}},S.counts||{});
   S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,prem:0},S.bon||{});
   S.tpl=S.tpl||{};
+  const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
+  S.hint=Object.assign({bigSuika:0},S.hint||{});
+  S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
@@ -446,7 +487,7 @@ function onBonusStart(t,src,type){
 }
 function setType(type,quiet){
   if(type==='prem'){S.bon.prem++;log('プレミア（フリーズ）');save();renderAll();return}
-  if(!S.cur){S.bon[type]++;log(`${TYPES[type]} +1（手動）`);save();renderAll();return}
+  if(!S.cur){S.bon[type]++;log(`${TYPES[type]} +1（手動）`);S.ask={reg:type==='reg'};save();renderAll();return}
   if(S.cur.type)S.bon[S.cur.type]--;
   S.cur.type=type;S.bon[type]++;
   if(!S.cur.ok){S.cur.ok=true;resolvePend(true)}
@@ -468,6 +509,7 @@ function onBonusEnd(t,sec){
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
   log(`${TYPES[ty]} 終了（${sec.toFixed(0)}秒）`);
+  S.ask={reg:ty==='reg'};
   S.cur=null;vib(60);save();renderAll();
 }
 function cancelBonus(){
@@ -519,13 +561,32 @@ function renderAll(){
   if(L&&L.m==='normal'){$('fix').hidden=false;$('fixMsg').textContent=`直前の払い出し：推定${L.est.toFixed(1)}枚 → ${L.name}。違っていたら正しい役を押してください。`;
     $('fixBtns').innerHTML=S.roles.filter(r=>r.n!=='').map(r=>`<button type="button" data-fix="${esc(r.name)}">${esc(r.name)}だった</button>`).join('')+`<button type="button" data-fix="__none">払い出しじゃない</button>`}
   else $('fix').hidden=true;
-  renderBanner();renderSlots();
+  renderBanner();renderSlots();renderHint();
+}
+const COLORS=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
+function chips(kind){
+  const h=S.hint[kind],tot=COLORS.reduce((a,[k])=>a+h[k],0);
+  return COLORS.map(([k,n,bg])=>`<div><button type="button" class="c" style="background:${bg}" data-hc="${kind}:${k}" aria-label="${n}を1増やす">${n}<b>${h[k]}</b></button>
+  <small>${tot?Math.round(h[k]/tot*100)+'%':'—'}</small><button type="button" class="m" data-hm="${kind}:${k}" aria-label="${n}を1減らす">−</button></div>`).join('');
+}
+function renderHint(){
+  const B=S.bon,big=B.bigP+B.bigW+B.big,n=S.hint.bigSuika;
+  $('hSuika').textContent=n;
+  $('hSuikaR').textContent=big?`BIG ${big}回中・1回あたり${(n/big).toFixed(2)}回`:'BIGはまだ0回';
+  $('hFeather').innerHTML=chips('feather');$('hSide').innerHTML=chips('side');
+  const A=S.ask;
+  if(!A){$('ask').hidden=true;return}
+  $('ask').hidden=false;
+  const row=(kind,q)=>`<p>${q}</p><div class="colors">${COLORS.map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
+  $('ask').innerHTML=(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
+    `<button type="button" data-ask="close">閉じる</button>`;
 }
 function renderBanner(){
   const b=$('banner');
   if(!S.cur){b.hidden=true;return}
   b.hidden=false;b.classList.toggle('tent',!S.cur.ok);
   const sec=Math.round((Date.now()-S.cur.wall)/1000);
+  $('bSuika').hidden=!(S.cur.ok&&S.cur.type!=='reg');
   $('bTitle').textContent=S.cur.ok?(S.cur.type?TYPES[S.cur.type]:'ボーナス中'):'ボーナスの曲を検知（仮）';
   $('bSub').textContent=`${sec}秒経過`+(S.cur.ok?'・通常時のカウントは止めています':`・ベルは保留中（${S.cur.pend.length}件）`);
 }
@@ -637,6 +698,23 @@ $('file').addEventListener('change',async e=>{
 /* ================= イベント ================= */
 $('go').addEventListener('click',()=>ctx?stop():start());
 $('bCancel').addEventListener('click',cancelBonus);
+$('bSuika').addEventListener('click',()=>{S.hint.bigSuika++;log('BIG中スイカ +1');save();renderAll()});
+document.querySelector('.hintbox').addEventListener('click',e=>{
+  const s=e.target.closest('[data-hs]'),c=e.target.closest('[data-hc]'),m=e.target.closest('[data-hm]');
+  if(s)S.hint.bigSuika=Math.max(0,S.hint.bigSuika+(+s.dataset.hs));
+  else if(c){const [k,col]=c.dataset.hc.split(':');S.hint[k][col]++}
+  else if(m){const [k,col]=m.dataset.hm.split(':');S.hint[k][col]=Math.max(0,S.hint[k][col]-1)}
+  else return;
+  save();renderAll();
+});
+$('ask').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ask]');if(!b||!S.ask)return;
+  if(b.dataset.ask==='close'){S.ask=null}
+  else{const [k,col]=b.dataset.ask.split(':');S.hint[k][col]++;S.ask[k]=true;
+    const nm=COLORS.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
+    if(S.ask.feather&&(!S.ask.reg||S.ask.side))S.ask=null}
+  save();renderAll();
+});
 function typeBtn(ty){if(det&&!S.cur)det.setBonus(true,'manual',ty);else setType(ty)}
 $('tBigP').addEventListener('click',()=>typeBtn('bigP'));
 $('tBigW').addEventListener('click',()=>typeBtn('bigW'));
@@ -648,7 +726,7 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,prem:0};S.cur=null;S.log=[];S.last=null;recent=[];save();renderAll();b.textContent='カウントをリセット';delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];save();renderAll();b.textContent='カウントをリセット';delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（ボーナス回数も消えます）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
