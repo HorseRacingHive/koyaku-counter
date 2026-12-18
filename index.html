@@ -213,7 +213,7 @@ input[type=file]{font-size:15px;width:100%}
     <div id="est" aria-live="polite">–</div>
     <div>
       <div class="meter"><div id="bar"></div><div id="thrMark"></div></div>
-      <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span></div>
+      <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span><span>高さ <b id="hzv">—</b></span></div>
     </div>
   </div>
   <button type="button" id="darkBtn" disabled>画面を真っ暗にする（マイクは聞き取ったまま）</button>
@@ -287,7 +287,7 @@ input[type=file]{font-size:15px;width:100%}
       <label for="freq">電子音の高さ <span id="freqL"></span></label>
       <input type="range" id="freq" min="800" max="4000" step="10">
       <p class="hint">ドラゴンハナハナ閃光の払い出し音は録音で約1950Hzでした。台やスマホの置き場所で聞こえる高さが変わるので、打つときと同じ場所（下皿）で下のボタンで測って合わせるのがおすすめです。</p>
-      <div class="row" style="margin-top:8px"><button type="button" id="pitchMic" style="flex:1 1 auto" disabled>今の払い出し音で高さを測る</button><button type="button" id="pitchFile" style="flex:1 1 auto" disabled>録音ファイルで測る</button></div>
+      <div class="row" style="margin-top:8px"><button type="button" id="pitchMic" style="flex:1 1 auto" disabled>今の払い出し音で高さを測る</button><button type="button" id="pitchFile" style="flex:1 1 auto" disabled>録音ファイルで測る</button><button type="button" id="pitchDef" style="flex:1 1 auto">1950Hzに戻す</button></div>
       <p class="hint" id="pitchOut">マイク開始中に、ベルの払い出し「ピッピッ…」が鳴っている間か、鳴り終わってから3秒以内に押してください。</p>
     </div>
     <div>
@@ -680,6 +680,7 @@ function syncSettings(){
   for(const k of SET){$(k).value=S[k];$(k+'L').textContent=(k==='msPer'?(+S[k]).toFixed(1):S[k])+UNIT[k]}
   for(const k of CHK)$(k).checked=!!S[k];
   $('games').value=S.games;
+  $('hzv').textContent=S.freq+'Hz';
   $('thrMark').style.left=((S.thr+10)/35*100)+'%';
 }
 const pr=(g,v)=>g>0&&v>0?'1/'+(g/v).toFixed(1):'—';
@@ -1043,6 +1044,7 @@ function applyPitch(r,src){
   log(`電子音の高さを${old}→${S.freq}Hzに合わせた（${src}）`);toast(`電子音の高さ ${S.freq}Hz`);renderAll();clearTimeout(aT);aT=setTimeout(analyzeFile,300);
 }
 $('pitchMic').addEventListener('click',()=>{if(!rawBuf)return;const d=new Float32Array(rawBuf.length);d.set(rawBuf.subarray(rawPos));d.set(rawBuf.subarray(0,rawPos),rawBuf.length-rawPos);applyPitch(measurePitch(d,rawSr),'マイク')});
+$('pitchDef').addEventListener('click',()=>{const old=S.freq;S.freq=1950;save();syncSettings();log(`電子音の高さを${old}→1950Hzに戻した`);toast('電子音の高さ 1950Hz');$('pitchOut').textContent='初期値の1950Hzに戻しました。'});
 $('pitchFile').addEventListener('click',()=>{if(fileRaw)applyPitch(measurePitch(fileRaw.data,fileRaw.sr),'録音ファイル')});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
