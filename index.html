@@ -379,7 +379,7 @@ input[type=file]{font-size:15px;width:100%}
       <button type="button" id="addRole">役を追加</button>
     </div>
     <div class="rt" id="roles"></div>
-    <p class="hint">ドラゴンハナハナ閃光の通常時はベル9枚・スイカ6枚・チェリー2枚（解析サイト掲載値）。</p>
+    <p class="hint">ドラゴンハナハナ閃光の通常時はベル9枚・スイカ6枚・チェリー2枚（解析サイト掲載値）。リプレイは払い出しがないので0枚にして、パネルを押して数えます。</p>
   </div>
 
   <h2>録音ファイルで調整</h2>
@@ -414,7 +414,7 @@ input[type=file]{font-size:15px;width:100%}
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='koyakuCounter.v4';
-const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
+const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2},{name:'リプレイ',n:0}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',regRed:'REG（赤7）',regW:'REG（白7）',reg:'REG（色不明）',prem:'プレミア（フリーズ）'};
 const SLOTS=['bigP','bigW','regRed','regW','bigR','regR','prem'];
 const isReg=t=>t==='reg'||t==='regRed'||t==='regW';
@@ -438,6 +438,7 @@ function load(d){
   if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
   if(!S.v6){S.v6=true;S.autoEnd=false}
   if(!S.v7){S.v7=true;if(S.grp>=120)S.grp=90}
+  if(!S.v8){S.v8=true;if(!S.roles.some(r=>r.name==='リプレイ'))S.roles.push({name:'リプレイ',n:0})}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
   S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
@@ -698,7 +699,7 @@ function syncSettings(){
 const pr=(g,v)=>g>0&&v>0?'1/'+(g/v).toFixed(1):'—';
 function renderAll(){
   const g=+S.games||0,c=S.counts.normal;
-  const items=S.roles.map(r=>({name:r.name,sub:r.n===''?'枚数未設定':r.n+'枚',k:r.name}));
+  const items=S.roles.map(r=>({name:r.name,sub:r.n===''?'枚数未設定':+r.n===0?'手動で数える':r.n+'枚',k:r.name}));
   items.push({name:'判定外',sub:'自動判定で役が決まらなかった音',k:'__unk',unk:true});
   $('board').innerHTML=items.map((it,i)=>{const v=c[it.k]||0;
     return `<div class="role c${i%4}${it.unk?' unk':''}" data-tile="${esc(it.k)}"><button type="button" class="tap" data-k="${esc(it.k)}" data-d="1" aria-label="${esc(it.name)}を1増やす（今${v}回）">
