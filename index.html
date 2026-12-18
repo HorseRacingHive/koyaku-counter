@@ -402,7 +402,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
 const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
-const SLOTS=['bigP','bigW','reg','prem'];
+const SLOTS=['bigP','bigW','reg','bigR','regR','prem'];
+/* 登録枠の名前と、一致したときに数えるボーナスの種類（レトロ音のBIGは色がわからないので「色不明」で数え、あとからピンク7・白7ボタンで直せる） */
+const SLOTNAME=Object.assign({},TYPES,{bigR:'BIG（レトロ音）',regR:'REG（レトロ音）'}),SLOTTYPE={bigR:'big',regR:'reg'};
 const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
   autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
@@ -730,7 +732,7 @@ function renderBanner(){
 }
 function renderSlots(){
   $('slots').innerHTML=SLOTS.map(k=>{const has=S.tpl[k]&&S.tpl[k].length;
-    return `<div class="slot"><div><b>${TYPES[k]}</b><div class="st${has?' ok':''}">${has?'登録済み':'未登録'}</div></div>
+    return `<div class="slot"><div><b>${SLOTNAME[k]}</b><div class="st${has?' ok':''}">${has?'登録済み':'未登録'}</div></div>
     <div>${has?`<button type="button" data-tdel="${k}">削除</button>`:''}</div>
     <div class="row"><button type="button" data-treg="${k}" ${det?'':'disabled'}>今の音で登録</button>
     <label class="fbtn">ファイルから<input type="file" accept="audio/*,video/*" data-tfile="${k}"></label></div></div>`}).join('');
@@ -762,7 +764,7 @@ function onGame(t,n){
   save();renderAll();
 }
 const H={game:onGame,burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
-  match:(ty,t,s,inB)=>{log(`登録音が一致：${TYPES[ty]}（一致度${s.toFixed(2)}）`);if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
+  match:(ty,t,s,inB)=>{log(`登録音が一致：${SLOTNAME[ty]}（一致度${s.toFixed(2)}）`);ty=SLOTTYPE[ty]||ty;if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
   $('micMsg').textContent='';
@@ -857,7 +859,7 @@ async function analyzeFile(){
       ev.push({t,s:`推定${c.est.toFixed(1)}枚 → ${why||(c.role?c.role.name:'判定外')}${inB?'（ボーナス中）':''}`,hl:!why&&!!c.role&&!inB})},
     bstart:(t,src,ty)=>{bs=t;ev.push({t,s:src==='music'?'ボーナスの曲を検知':'ボーナス開始（登録音）'+(ty?TYPES[ty]:'')})},
     bend:(t,sec,why)=>{spans.push([bs,t]);ev.push({t,s:`ボーナス終了（${sec.toFixed(0)}秒・${sec<S.confirmSec?'確定前に止まった＝誤検知扱い':sec>=S.bigSec?'長さからBIG':'長さからREG'}）${why==='eof'?'※ファイル終端':''}`})},
-    match:(ty,t,s,inB)=>{ev.push({t,s:`登録音が一致：${TYPES[ty]}（${s.toFixed(2)}）`});if(!inB)d.setBonus(true,'tpl',ty)}
+    match:(ty,t,s,inB)=>{ev.push({t,s:`登録音が一致：${SLOTNAME[ty]}（${s.toFixed(2)}）`});ty=SLOTTYPE[ty]||ty;if(!inB)d.setBonus(true,'tpl',ty)}
   });
   for(const o of fileX.frames)d.feed(o);d.flush();
   ev.sort((a,b)=>a.t-b.t);
@@ -961,14 +963,14 @@ $('reset').addEventListener('click',()=>{
 });
 $('slots').addEventListener('click',e=>{
   const r=e.target.closest('[data-treg]'),d=e.target.closest('[data-tdel]');
-  if(r&&det){S.tpl[r.dataset.treg]=det.template();log(`${TYPES[r.dataset.treg]}の音を登録`);save();renderAll()}
+  if(r&&det){S.tpl[r.dataset.treg]=det.template();log(`${SLOTNAME[r.dataset.treg]}の音を登録`);save();renderAll()}
   if(d){delete S.tpl[d.dataset.tdel];save();renderAll()}
 });
 $('slots').addEventListener('change',async e=>{
   const inp=e.target.closest('[data-tfile]');if(!inp||!inp.files[0])return;
   const ty=inp.dataset.tfile;
   try{const {data,sr}=await decodeFile(inp.files[0]);const x=await extractAll(data,sr);
-    S.tpl[ty]=pickLoudest(x.frames.filter(o=>o.feat).map(o=>o.feat),tplLen(sr));log(`${TYPES[ty]}の音をファイルから登録`);save();renderAll();analyzeFile()}
+    S.tpl[ty]=pickLoudest(x.frames.filter(o=>o.feat).map(o=>o.feat),tplLen(sr));log(`${SLOTNAME[ty]}の音をファイルから登録`);save();renderAll();analyzeFile()}
   catch(err){$('micMsg').textContent='登録用のファイルを読み込めませんでした。'}
 });
 let aT=0;
