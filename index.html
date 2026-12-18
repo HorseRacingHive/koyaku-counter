@@ -116,7 +116,9 @@ html.flip #tabs #flipBtn{color:var(--yel)}
 .bon button{min-height:84px;font-weight:900;font-size:18px;line-height:1.2;border-radius:16px}
 #tBigP{background:var(--pink);border-color:var(--pink);color:#111}
 #tBigW{background:#f3f1ec;border-color:#f3f1ec;color:#111}
-#tReg{background:#4a7dff;border-color:#4a7dff;color:#fff}
+#tRegR{background:#ff4d5e;border-color:#ff4d5e;color:#fff}
+#tRegW{background:#4a7dff;border-color:#4a7dff;color:#fff}
+.bon{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 #bEnd{width:100%;min-height:52px;font-weight:700}
 #bonBoard{display:grid;gap:6px}
 .bb{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 14px}
@@ -230,7 +232,8 @@ input[type=file]{font-size:15px;width:100%}
   <div class="bon">
     <button type="button" id="tBigP">BIG<br>ピンク7</button>
     <button type="button" id="tBigW">BIG<br>白7</button>
-    <button type="button" id="tReg">REG</button>
+    <button type="button" id="tRegR">REG<br>赤7</button>
+    <button type="button" id="tRegW">REG<br>白7</button>
   </div>
   <button type="button" id="bEnd">ボーナス終了</button>
   <h2>内訳</h2>
@@ -401,13 +404,15 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='koyakuCounter.v4';
 const HANA=[{name:'ベル',n:9},{name:'スイカ',n:6},{name:'チェリー',n:2}];
-const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',reg:'REG',prem:'プレミア（フリーズ）'};
-const SLOTS=['bigP','bigW','reg','bigR','regR','prem'];
+const TYPES={bigP:'BIG（ピンク7）',bigW:'BIG（白7）',big:'BIG（色不明）',regRed:'REG（赤7）',regW:'REG（白7）',reg:'REG（色不明）',prem:'プレミア（フリーズ）'};
+const SLOTS=['bigP','bigW','regRed','regW','bigR','regR','prem'];
+const isReg=t=>t==='reg'||t==='regRed'||t==='regW';
+const regSum=B=>B.reg+B.regRed+B.regW;
 /* 登録枠の名前と、一致したときに数えるボーナスの種類（レトロ音のBIGは色がわからないので「色不明」で数え、あとからピンク7・白7ボタンで直せる） */
 const SLOTNAME=Object.assign({},TYPES,{bigR:'BIG（レトロ音）',regR:'REG（レトロ音）'}),SLOTTYPE={bigR:'big',regR:'reg'};
 const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
   autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
-  games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,prem:0},
+  games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
   hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
 let S;
@@ -417,7 +422,7 @@ function load(d){
   if(!s){try{const o=JSON.parse((localStorage.getItem('koyakuCounter.v3')||localStorage.getItem('koyakuCounter.v2'))||'null');if(o)s={freq:o.freq,thr:o.thr,grp:o.grp,msPer:o.msPer,minMs:o.minMs,games:o.games,roles:o.roles,counts:o.counts}}catch(e){}}
   S=Object.assign(structuredClone(DEF),s||{});
   S.counts=Object.assign({normal:{},bonus:{}},S.counts||{});
-  S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,prem:0},S.bon||{});
+  S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},S.bon||{});
   S.tpl=S.tpl||{};
   if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
   if(!S.v6){S.v6=true;S.autoEnd=false}
@@ -621,7 +626,7 @@ function onBonusStart(t,src,type){
 }
 function setType(type,quiet){
   if(type==='prem'){S.bon.prem++;log('プレミア（フリーズ）');save();renderAll();return}
-  if(!S.cur){S.bon[type]++;log(`${TYPES[type]} +1（手動）`);S.ask={reg:type==='reg'};save();renderAll();return}
+  if(!S.cur){S.bon[type]++;log(`${TYPES[type]} +1（手動）`);S.ask={reg:isReg(type)};save();renderAll();return}
   if(S.cur.type)S.bon[S.cur.type]--;
   S.cur.type=type;S.bon[type]++;
   if(!S.cur.ok){S.cur.ok=true;resolvePend(true)}
@@ -640,13 +645,13 @@ function onBonusTick(t,sec){
 function onBonusEnd(t,sec,why){
   if(!S.cur)return;
   if(S.cur.ok&&why==='manual'&&S.cur.g>=3){ // 手動で終えたときは実際のゲーム数を覚える
-    const g=S.cur.g;if(S.cur.type==='reg')S.regG=Math.round(S.regG*0.5+g*0.5);else if(S.cur.type)S.bigG=Math.round(S.bigG*0.5+g*0.5);
+    const g=S.cur.g;if(isReg(S.cur.type))S.regG=Math.round(S.regG*0.5+g*0.5);else if(S.cur.type)S.bigG=Math.round(S.bigG*0.5+g*0.5);
   }
   if(!S.cur.ok){resolvePend(false);log(`曲が${sec.toFixed(0)}秒で止まったので誤検知とみなし、通常時に戻しました`);S.cur=null;save();renderAll();return}
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
   log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・ゲーム数で自動終了':''}）`);
-  S.ask={reg:ty==='reg'};
+  S.ask={reg:isReg(ty)};
   S.cur=null;vib(60);save();renderAll();
 }
 function cancelBonus(){
@@ -691,9 +696,9 @@ function renderAll(){
   const cb=S.counts.bonus,bk=Object.keys(cb).filter(k=>cb[k]>0);
   $('bonusRoles').textContent=bk.length?'ボーナス中：'+bk.map(k=>(k==='__unk'?'判定外':k)+' '+cb[k]+'回').join('・'):'';
   const B=S.bon,big=B.bigP+B.bigW+B.big;
-  $('sBig').textContent=big;$('sReg').textContent=B.reg;$('sSum').textContent=big+B.reg;
-  $('pBig').textContent=pr(g,big);$('pReg').textContent=pr(g,B.reg);$('pSum').textContent=pr(g,big+B.reg);
-  $('bonBoard').innerHTML=['bigP','bigW','big','reg','prem'].map(k=>`<div class="bb"><span>${TYPES[k]}</span><b>${B[k]}</b><button type="button" data-b="${k}" data-d="-1" aria-label="${TYPES[k]}を1減らす">−</button><button type="button" data-b="${k}" data-d="1" aria-label="${TYPES[k]}を1増やす">＋</button></div>`).join('');
+  $('sBig').textContent=big;const reg=regSum(B);$('sReg').textContent=reg;$('sSum').textContent=big+reg;
+  $('pBig').textContent=pr(g,big);$('pReg').textContent=pr(g,reg);$('pSum').textContent=pr(g,big+reg);
+  $('bonBoard').innerHTML=['bigP','bigW','big','regRed','regW','reg','prem'].map(k=>`<div class="bb"><span>${TYPES[k]}</span><b>${B[k]}</b><button type="button" data-b="${k}" data-d="-1" aria-label="${TYPES[k]}を1減らす">−</button><button type="button" data-b="${k}" data-d="1" aria-label="${TYPES[k]}を1増やす">＋</button></div>`).join('');
   $('log').innerHTML=S.log.slice(-40).reverse().map(l=>`<li>${esc(l.t)}　${esc(l.text)}</li>`).join('');
   const L=S.last;
   if(L&&L.m==='normal'){$('fix').hidden=false;$('fixMsg').textContent=`直前の払い出し：推定${L.est.toFixed(1)}枚 → ${L.name}。違っていたら正しい役を押してください。`;
@@ -725,13 +730,13 @@ function renderBanner(){
   if(!S.cur){b.hidden=true;return}
   b.hidden=false;b.classList.toggle('tent',!S.cur.ok);
   const sec=Math.round((Date.now()-S.cur.wall)/1000);
-  $('bSuika').hidden=!(S.cur.ok&&S.cur.type!=='reg');$('bEnd2').hidden=!S.cur.ok;
+  $('bSuika').hidden=!(S.cur.ok&&!isReg(S.cur.type));$('bEnd2').hidden=!S.cur.ok;
   $('bTitle').textContent=S.cur.ok?(S.cur.type?TYPES[S.cur.type]:'ボーナス中'):'ボーナスの曲を検知（仮）';
   const gtxt=S.cur.ok&&S.autoGames?`${S.cur.g||0}ゲーム目`+(S.autoEndGames?`（${bonusLimit()}ゲームで自動終了）`:'')+'・':'';
   $('bSub').textContent=gtxt+`${sec}秒経過`+(S.cur.ok?'・通常時のカウントは止めています':`・ベルは保留中（${S.cur.pend.length}件）`);
 }
 function renderSlots(){
-  $('slots').innerHTML=SLOTS.map(k=>{const has=S.tpl[k]&&S.tpl[k].length;
+  $('slots').innerHTML=SLOTS.concat(S.tpl.reg?['reg']:[]).map(k=>{const has=S.tpl[k]&&S.tpl[k].length;
     return `<div class="slot"><div><b>${SLOTNAME[k]}</b><div class="st${has?' ok':''}">${has?'登録済み':'未登録'}</div></div>
     <div>${has?`<button type="button" data-tdel="${k}">削除</button>`:''}</div>
     <div class="row"><button type="button" data-treg="${k}" ${det?'':'disabled'}>今の音で登録</button>
@@ -746,7 +751,7 @@ function renderRoles(){
 
 /* ================= マイク ================= */
 let ctx=null,stream=null,wake=null,det=null,lastC=-20;
-function bonusLimit(){return S.cur&&S.cur.type==='reg'?S.regG:S.bigG}
+function bonusLimit(){return S.cur&&isReg(S.cur.type)?S.regG:S.bigG}
 function onGame(t,n){
   if(!S.autoGames)return;
   if(S.cur&&S.cur.ok){
@@ -913,7 +918,8 @@ document.querySelector('.games').addEventListener('click',e=>{const b=e.target.c
 function typeBtn(ty){tap();toast(TYPES[ty]);if(det&&!S.cur)det.setBonus(true,'manual',ty);else if(!S.cur)act(TYPES[ty]+'+1',()=>setType(ty));else setType(ty)}
 $('tBigP').addEventListener('click',()=>typeBtn('bigP'));
 $('tBigW').addEventListener('click',()=>typeBtn('bigW'));
-$('tReg').addEventListener('click',()=>typeBtn('reg'));
+$('tRegR').addEventListener('click',()=>typeBtn('regRed'));
+$('tRegW').addEventListener('click',()=>typeBtn('regW'));
 function endBonusManual(){if(det&&det.inB)det.setBonus(false,'manual');else if(S.cur)onBonusEnd(null,(Date.now()-S.cur.wall)/1000,'manual')}
 $('bEnd').addEventListener('click',endBonusManual);$('bEnd2').addEventListener('click',endBonusManual);
 $('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;
@@ -958,7 +964,7 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（ボーナス回数も消えます）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
@@ -991,7 +997,7 @@ $('flipBtn').addEventListener('click',()=>{S.flip=!S.flip;save();applyFlip();tap
 /* ===== 画面を真っ暗に：iPhoneは画面を消したり裏に回すとWebアプリのマイクが止まるので、画面は点けたまま黒くする ===== */
 async function keepAwake(){try{if(navigator.wakeLock&&(!wake||wake.released))wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function renderDark(){if($('dark').hidden)return;const B=S.bon,big=B.bigP+B.bigW+B.big;
-  $('dG').textContent=(+S.games||0)+'G';$('dS').textContent=`BIG ${big}　REG ${B.reg}　${$('kBellN').textContent} ${$('kBell').textContent}`;$('dMic').classList.toggle('off',!ctx||ctx.state!=='running')}
+  $('dG').textContent=(+S.games||0)+'G';$('dS').textContent=`BIG ${big}　REG ${regSum(B)}　${$('kBellN').textContent} ${$('kBell').textContent}`;$('dMic').classList.toggle('off',!ctx||ctx.state!=='running')}
 $('darkBtn').addEventListener('click',()=>{$('dark').hidden=false;renderDark();keepAwake()});
 let darkTap=0;
 $('dark').addEventListener('click',()=>{const n=Date.now();if(n-darkTap<450){$('dark').hidden=true;darkTap=0}else darkTap=n});
