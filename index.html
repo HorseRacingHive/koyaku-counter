@@ -16,11 +16,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0d0f16;--card:#181b26;--card2:#1f2331;--line:#2a2f40;--ink:#f3f1ec;--mute:#959bb0;--red:#ff3b5c;--yel:#ffd23f;--grn:#3ddc97;--pink:#ff7ac8;--blue:#5b9bff;--tabh:64px}
+:root{color-scheme:dark;--bg:#0d0f16;--card:#181b26;--card2:#1f2331;--line:#2a2f40;--ink:#f3f1ec;--mute:#959bb0;--red:#ff3b5c;--yel:#ffd23f;--grn:#3ddc97;--pink:#ff7ac8;--blue:#5b9bff;--tabh:64px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+/* 反転：iPhoneを逆さにして下皿に入れるとき用。画面全体を180度回す（ノッチ側とホームバー側の余白も入れ替える） */
+html.flip{--sat:env(safe-area-inset-bottom);--sab:env(safe-area-inset-top)}
+html.flip,html.flip body{height:100%;overflow:hidden}
+html.flip body{position:fixed;inset:0;overflow:hidden;transform:rotate(180deg)}
+html.flip #scroller{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-top:150px}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{scroll-padding-top:150px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
-main{max-width:760px;margin:0 auto;padding:12px 14px;padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:0 auto;padding:12px 14px;padding-bottom:calc(var(--tabh) + 24px + var(--sab))}
 h2{font-size:17px;margin:22px 0 10px;color:var(--mute);font-weight:700;letter-spacing:.04em}
 h2:first-child{margin-top:6px}
 p{margin:6px 0}
@@ -36,7 +41,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 [hidden]{display:none!important}
 
 /* ===== 上部（常に表示） ===== */
-#top{position:sticky;top:0;z-index:10;background:rgba(13,15,22,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+#top{position:sticky;top:0;z-index:10;background:rgba(13,15,22,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:var(--sat)}
 #top>div{max-width:760px;margin:0 auto}
 .bar1{display:flex;gap:6px;align-items:center;padding:8px 10px 4px}
 #go{display:flex;align-items:center;gap:7px;background:var(--red);border-color:var(--red);color:#fff;font-weight:900;font-size:15px;padding:0 12px;white-space:nowrap;flex:none}
@@ -65,11 +70,13 @@ input[type=range]{width:100%;accent-color:var(--red)}
 #banner button{background:#fff;color:#111;border:0;font-weight:700;min-height:40px;font-size:14px}
 
 /* ===== 下のタブ ===== */
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(13,15,22,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(13,15,22,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:var(--sab)}
 #tabs button{height:var(--tabh);border:0;border-radius:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mute);position:relative}
 #tabs button:active{transform:none}
 #tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tabs button[aria-selected=true]{color:var(--ink)}
+#tabs #flipBtn{color:var(--mute)}
+html.flip #tabs #flipBtn{color:var(--yel)}
 #tabs button[aria-selected=true]::before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--red)}
 
 /* ===== カウント ===== */
@@ -132,7 +139,7 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .cc small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 
 /* ===== ボーナス後の入力（下から出るシート） ===== */
-.ask{position:fixed;left:0;right:0;bottom:calc(var(--tabh) + env(safe-area-inset-bottom));z-index:11;max-width:760px;margin:0 auto;max-height:70vh;overflow:auto;background:#1d2130;border:2px solid var(--yel);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 14px 10px;box-shadow:0 -12px 40px rgba(0,0,0,.6)}
+.ask{position:fixed;left:0;right:0;bottom:calc(var(--tabh) + var(--sab));z-index:11;max-width:760px;margin:0 auto;max-height:70vh;overflow:auto;background:#1d2130;border:2px solid var(--yel);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 14px 10px;box-shadow:0 -12px 40px rgba(0,0,0,.6)}
 .ask p{margin:0 0 8px;font-weight:700}
 .colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px}
 .colors button{min-height:56px;padding:0;font-weight:900;color:#111;border:0}
@@ -161,13 +168,14 @@ input[type=range]{width:100%;accent-color:var(--red)}
 input[type=file]{font-size:15px;width:100%}
 #reset{width:100%;border-color:#5a2230;color:#ff8aa0}
 
-#toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + var(--sab));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div id="scroller">
 <header id="top">
   <div class="bar1">
     <button id="go" type="button"><i class="dot" aria-hidden="true"></i><span id="goT">マイク開始</span></button>
@@ -364,6 +372,7 @@ input[type=file]{font-size:15px;width:100%}
   <p class="mute">スマホは下皿のスピーカーにくっつけてください。自分の台の音が大きく入るほど、隣の台と間違えにくくなります。クレジットは41枚以下で打ってください（あふれた分はメダルで出て電子音が鳴りません）。iPhoneは画面が消えるとマイクが止まるので、自動ロックを「なし」にしてください。このページをホーム画面に追加すると、アプリとして全画面で使えます（iPhoneはSafariの共有ボタン →「ホーム画面に追加」）。録音や自動判別のアプリを禁止しているホールもあるので、使う前に確認してください。</p>
 </section>
 </main>
+</div>
 
 <div class="ask" id="ask" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -372,6 +381,7 @@ input[type=file]{font-size:15px;width:100%}
   <button type="button" data-tab="bonus" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>ボーナス</button>
   <button type="button" data-tab="hint" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>示唆</button>
   <button type="button" data-tab="set" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
+  <button type="button" id="flipBtn" aria-pressed="false" aria-label="画面を上下反転"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>反転</button>
 </nav>
 
 <script>
@@ -923,7 +933,7 @@ function showTab(t,keepScroll){
   if(!document.querySelector(`[data-panel="${t}"]`))t='count';
   S.tab=t;for(const p of document.querySelectorAll('[data-panel]'))p.hidden=p.dataset.panel!==t;
   for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.tab===t);
-  save();if(!keepScroll)window.scrollTo(0,0);
+  save();if(!keepScroll){window.scrollTo(0,0);$('scroller').scrollTop=0}
   if(t==='set'&&fileX)requestAnimationFrame(analyzeFile);
 }
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
@@ -959,7 +969,9 @@ $('addRole').addEventListener('click',()=>{S.roles.push({name:'',n:''});save();r
 $('pHana').addEventListener('click',()=>{S.roles=structuredClone(HANA);save();renderRoles();renderAll();analyzeFile()});
 const ro=new ResizeObserver(()=>{if(fileX)analyzeFile()});ro.observe($('cv'));
 
-function boot(d){load(d);syncSettings();renderRoles();renderAll();showTab(S.tab||'count',true);updUndo()}
+function applyFlip(){document.documentElement.classList.toggle('flip',!!S.flip);$('flipBtn').setAttribute('aria-pressed',!!S.flip)}
+$('flipBtn').addEventListener('click',()=>{S.flip=!S.flip;save();applyFlip();tap();toast(S.flip?'画面を反転しました':'反転を戻しました')});
+function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
 }
