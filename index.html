@@ -554,7 +554,7 @@ function makeDetector(sr,H){
   const hopMs=HOP/sr*1000,keep=Math.round(12000/(4*hopMs));
   let t=0,accP=0,accN=0,accM=0,nextTick=100,tick=0;const mh=[];let mBase=null;
   const hist=[],lv=[];let base=null,frac=0,curDb=-99,candStart=null,quietStart=null,inB=false,bStart=0,mute=0;
-  const feats=[],cool={};let best=0,loud3=false;
+  const feats=[],cool={},near={};let best=0,loud3=false;
   const LK=Math.max(8,Math.round(300/hopMs)),ring=new Float32Array(LK);let ri=0,rn=0,lastG=-1e9,gid=0;
   const bur=makeBurster(hopMs,(ms,tt,pk)=>{
     if(mBase!==null&&pk<mBase+S.beepDb){H.quiet&&H.quiet(ms,tt,pk-mBase);return}
@@ -590,6 +590,7 @@ function makeDetector(sr,H){
       for(let i=0;i<L;i++){const a=feats[off+i].v,b=T[i];for(let k=0;k<NB;k++){const x=a[k]-mu[k];dot+=x*b[k];nn+=x*x}}
       const s=dot/(Math.sqrt(nn)+1e-9);if(s>top)top=s;
       if(s>=S.tplThr&&loud3&&!(cool[ty]>t)){cool[ty]=t+20000;H.match&&H.match(ty,t,s,inB)}
+      else if(s>=Math.max(0.35,S.tplThr-0.15)&&!(near[ty]>t)){near[ty]=t+10000;H.near&&H.near(ty,s,loud3)} // 惜しかったときは履歴に残す（しきい値の調整用）
     }
     best=Math.max(top,best*0.97);
   }
@@ -810,7 +811,7 @@ function onGame(t,n){
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
   save();renderAll();
 }
-const H={game:(t,n,inB)=>{lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
+const H={near:(ty,s,loud)=>{if(S.cur)return;log(`登録音と少し似た音：${SLOTNAME[ty]}（一致度${s.toFixed(2)}・${loud?'しきい値'+S.tplThr+'に届かず':'音が小さいので無視'}）`);save();renderAll()},game:(t,n,inB)=>{lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
   match:(ty,t,s,inB)=>{log(`登録音が一致：${SLOTNAME[ty]}（一致度${s.toFixed(2)}）`);ty=SLOTTYPE[ty]||ty;if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
