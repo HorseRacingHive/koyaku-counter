@@ -722,7 +722,7 @@ function renderHint(){
   if(!A){$('ask').hidden=true;return}
   $('ask').hidden=false;
   const row=(kind,q)=>`<p>${q}</p><div class="colors">${COLORS.map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
-  $('ask').innerHTML=(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
+  $('ask').innerHTML=`<p style="color:var(--yel)">クレジットが41枚を超えていたら、精算ボタンで一度メダルを出してから打ち直してください（50枚を超えると払い出しが電子音で鳴らず、ベルを数えられません）。</p>`+(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
     (A.games?'':`<p>データカウンターの総ゲーム数（ずれていたら合わせる）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askG" inputmode="numeric" min="0" value="${esc(S.games)}" style="flex:1"><button type="button" data-ask="games">合わせる</button></div>`)+
     `<button type="button" data-ask="close">閉じる</button>`;
 }
