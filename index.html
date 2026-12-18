@@ -1010,8 +1010,8 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
-  else{b.dataset.c=1;b.textContent='もう一度押すとリセット（ボーナス回数も消えます）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
+  else{b.dataset.c=1;b.textContent='もう一度押すとリセット（G数・ボーナス回数も0になります）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
   const r=e.target.closest('[data-treg]'),d=e.target.closest('[data-tdel]');
