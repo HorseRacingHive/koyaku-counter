@@ -283,7 +283,9 @@ input[type=file]{font-size:15px;width:100%}
     <div>
       <label for="freq">電子音の高さ <span id="freqL"></span></label>
       <input type="range" id="freq" min="800" max="4000" step="10">
-      <p class="hint">ドラゴンハナハナ閃光の払い出し音は録音で約1950Hzでした。</p>
+      <p class="hint">ドラゴンハナハナ閃光の払い出し音は録音で約1950Hzでした。台やスマホの置き場所で聞こえる高さが変わるので、打つときと同じ場所（下皿）で下のボタンで測って合わせるのがおすすめです。</p>
+      <div class="row" style="margin-top:8px"><button type="button" id="pitchMic" style="flex:1 1 auto" disabled>今の払い出し音で高さを測る</button><button type="button" id="pitchFile" style="flex:1 1 auto" disabled>録音ファイルで測る</button></div>
+      <p class="hint" id="pitchOut">マイク開始中に、ベルの払い出し「ピッピッ…」が鳴っている間か、鳴り終わってから3秒以内に押してください。</p>
     </div>
     <div>
       <label for="thr">目立ち度のしきい値 <span id="thrL"></span></label>
@@ -770,14 +772,16 @@ async function start(){
   const sr=ctx.sampleRate,src=ctx.createMediaStreamSource(stream),proc=ctx.createScriptProcessor(HOP,1,1);
   let ex=makeExtractor(sr);det=makeDetector(sr,H);
   if(S.cur)det.setBonus(true,'resume',null);
+  rawBuf=new Float32Array(Math.round(sr*4));rawPos=0;rawSr=sr;
   proc.onaudioprocess=e=>{
+    {const x=e.inputBuffer.getChannelData(0);for(let i=0;i<x.length;i++){rawBuf[rawPos]=x[i];rawPos=(rawPos+1)%rawBuf.length}}
     if(ex.freq!==S.freq)ex=makeExtractor(sr);
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
   };
   src.connect(proc);proc.connect(ctx.destination);
   if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
   if(ctx.state!=='running'){$('micMsg').textContent='マイクが一時停止中です。画面のどこかを触ると再開します。';const c=ctx;document.addEventListener('pointerdown',()=>{c.resume().then(()=>{$('micMsg').textContent=''}).catch(()=>{})},{once:true,capture:true})}
-  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;$('darkBtn').disabled=false;
+  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;$('darkBtn').disabled=false;$('pitchMic').disabled=false;
   await keepAwake();
   renderSlots();loop();
 }
@@ -809,7 +813,7 @@ function stop(){
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}
   try{wake&&wake.release()}catch(e){}
-  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');$('darkBtn').disabled=true;
+  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');$('darkBtn').disabled=true;$('pitchMic').disabled=true;
   for(const k of['cv1','lvv','frv','mtv'])$(k).textContent='—';$('bar').style.width='0';renderSlots();
 }
 let lastBanner=0;
@@ -875,7 +879,7 @@ function draw(fr,hopMs,spans,bursts){
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   $('fres').innerHTML='';$('fprog').textContent='読み込み中…';
-  try{fileRaw=await decodeFile(f);fileX=null;analyzeFile()}
+  try{fileRaw=await decodeFile(f);fileX=null;$('pitchFile').disabled=false;analyzeFile()}
   catch(err){$('fprog').textContent='このファイルは読み込めませんでした。別の形式（m4a、mp3、wav、mp4）で試してください。'}
 });
 
@@ -1005,6 +1009,33 @@ document.addEventListener('visibilitychange',async()=>{
     toast('マイクをつなぎ直しました');save();renderAll();
   }
 });
+/* ===== 払い出し音の高さを測る：800〜4000Hzで周りより飛び抜けて強い高さ（ピッの音）を探し、一番多く出た高さを採用 ===== */
+let rawBuf=null,rawPos=0,rawSr=48000;
+function measurePitch(data,sr){
+  const re=new Float32Array(N),im=new Float32Array(N),bw=sr/N,k0=Math.ceil(800/bw),k1=Math.floor(4000/bw),db=new Float32Array(N/2),hist=new Map();let cand=0;
+  for(let off=0;off+N<=data.length;off+=N/2){
+    let e=0;for(let i=0;i<N;i++){re[i]=data[off+i]*HANN[i];im[i]=0;e+=data[off+i]*data[off+i]}
+    if(e<1e-7)continue;fft(re,im);
+    for(let k=k0-1;k<=k1+1;k++)db[k]=10*Math.log10(re[k]*re[k]+im[k]*im[k]+1e-12);
+    let km=k0;for(let k=k0;k<=k1;k++)if(db[k]>db[km])km=k;
+    const band=Array.from(db.subarray(k0,k1+1)).sort((a,b)=>a-b),med=band[band.length>>1];
+    if(db[km]-med<20)continue;
+    const a=db[km-1],b=db[km],c=db[km+1],d=(a-c)/(2*(a-2*b+c)||1),f=(km+Math.max(-.5,Math.min(.5,d)))*bw;
+    const key=Math.round(f/25)*25;hist.set(key,(hist.get(key)||[]).concat(f));cand++;
+  }
+  if(cand<4)return null;
+  let best=null;for(const [k,v] of hist){const n=v.length+((hist.get(k-25)||[]).length+(hist.get(k+25)||[]).length)*0.5;if(!best||n>best.n)best={k,n}}
+  const fs=[...(hist.get(best.k-25)||[]),...hist.get(best.k),...(hist.get(best.k+25)||[])].sort((a,b)=>a-b);
+  return{f:Math.round(fs[fs.length>>1]/10)*10,n:fs.length,ms:Math.round(fs.length*N/2/sr*1000)};
+}
+function applyPitch(r,src){
+  if(!r){$('pitchOut').textContent='「ピッ」の音が見つかりませんでした。払い出しが鳴っている間か、鳴り終わってすぐに押してください。';return}
+  const old=S.freq;S.freq=Math.max(800,Math.min(4000,r.f));save();syncSettings();
+  $('pitchOut').textContent=`${src}：約${r.f}Hz（前は${old}Hz）に合わせました。鳴っていた長さ 約${r.ms}ms分から測定。`;
+  log(`電子音の高さを${old}→${S.freq}Hzに合わせた（${src}）`);toast(`電子音の高さ ${S.freq}Hz`);renderAll();clearTimeout(aT);aT=setTimeout(analyzeFile,300);
+}
+$('pitchMic').addEventListener('click',()=>{if(!rawBuf)return;const d=new Float32Array(rawBuf.length);d.set(rawBuf.subarray(rawPos));d.set(rawBuf.subarray(0,rawPos),rawBuf.length-rawPos);applyPitch(measurePitch(d,rawSr),'マイク')});
+$('pitchFile').addEventListener('click',()=>{if(fileRaw)applyPitch(measurePitch(fileRaw.data,fileRaw.sr),'録音ファイル')});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
