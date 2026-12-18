@@ -187,6 +187,13 @@ input[type=file]{font-size:15px;width:100%}
 #cred.warn input{color:var(--yel)}
 #dark.warn .ds,#dark.warn .dc{color:var(--yel)}
 #dark .dc{font-size:16px;font-weight:700;color:#3f2a2e}
+#dgBell{width:100%;min-height:72px;margin:8px 0;font-size:20px;font-weight:900;background:var(--yel);border-color:var(--yel);color:#111}
+.dgOut{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;display:grid;gap:8px;font-size:14px}
+.dgOut .it{display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:2px 6px}
+.dgOut .it b{font-size:15px}
+.dgOut .it span{grid-column:2;color:var(--mute);font-size:13px}
+.dgOut .ok{color:var(--grn)}.dgOut .ng{color:var(--red)}.dgOut .wa{color:var(--yel)}
+.dgOut button{min-height:48px;font-weight:900;background:var(--red);border-color:var(--red);color:#fff}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + var(--sab));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -272,6 +279,13 @@ input[type=file]{font-size:15px;width:100%}
 </section>
 
 <section data-panel="set" hidden>
+  <h2>ワンタッチ診断</h2>
+  <p class="mute">スマホを打つときと同じ場所（下皿）に置き、マイク開始中にボタンを押して1分ほど普通に打ってください。周りの騒音、レバー音、払い出しの電子音の高さと大きさ、メダルが下皿に出ていないかを測って、設定を合わせます。ベルが揃ったら黄色いボタンを押してください。押したタイミングの近くにある音から、払い出しの電子音の高さと大きさを正確に測ります。</p>
+  <div class="row"><button type="button" id="dgMic" style="flex:1 1 auto" disabled>診断を始める（1分）</button><button type="button" id="dgFile" style="flex:1 1 auto" disabled>録音ファイルで診断</button></div>
+  <button type="button" id="dgBell" hidden>ベルが揃ったら押す（<span id="dgBellN">0</span>回）</button>
+  <p id="dgProg" class="mute"></p>
+  <div id="dgOut" class="dgOut" hidden></div>
+
   <h2>診断用の録音</h2>
   <div class="row"><button type="button" id="recBtn" style="flex:1" disabled>診断用に録音</button><span id="recOut" class="row"></span></div>
   <p class="mute">うまく数えられないときは、マイク開始中に録音して打ち、止めたら「録音を保存・共有」で保存してください。カウント画面の履歴と合わせると、どこでずれたかを調べられます。</p>
@@ -795,16 +809,17 @@ async function start(){
   const sr=ctx.sampleRate,src=ctx.createMediaStreamSource(stream),proc=ctx.createScriptProcessor(HOP,1,1);
   let ex=makeExtractor(sr);det=makeDetector(sr,H);
   if(S.cur)det.setBonus(true,'resume',null);
-  rawBuf=new Float32Array(Math.round(sr*4));rawPos=0;rawSr=sr;
+  rawBuf=new Float32Array(Math.round(sr*4));rawPos=0;rawSr=sr;dgBuf=null;
   proc.onaudioprocess=e=>{
-    {const x=e.inputBuffer.getChannelData(0);for(let i=0;i<x.length;i++){rawBuf[rawPos]=x[i];rawPos=(rawPos+1)%rawBuf.length}}
+    {const x=e.inputBuffer.getChannelData(0);for(let i=0;i<x.length;i++){rawBuf[rawPos]=x[i];rawPos=(rawPos+1)%rawBuf.length}
+     if(dgBuf){const n=Math.min(x.length,dgBuf.length-dgPos);dgBuf.set(x.subarray(0,n),dgPos);dgPos+=n;if(dgPos>=dgBuf.length)dgFinish()}}
     if(ex.freq!==S.freq)ex=makeExtractor(sr);
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
   };
   src.connect(proc);proc.connect(ctx.destination);
   if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
   if(ctx.state!=='running'){$('micMsg').textContent='マイクが一時停止中です。画面のどこかを触ると再開します。';const c=ctx;document.addEventListener('pointerdown',()=>{c.resume().then(()=>{$('micMsg').textContent=''}).catch(()=>{})},{once:true,capture:true})}
-  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;$('darkBtn').disabled=false;$('pitchMic').disabled=false;
+  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;$('darkBtn').disabled=false;$('pitchMic').disabled=false;$('dgMic').disabled=false;
   await keepAwake();
   renderSlots();loop();
 }
@@ -836,7 +851,7 @@ function stop(){
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}
   try{wake&&wake.release()}catch(e){}
-  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');$('darkBtn').disabled=true;$('pitchMic').disabled=true;
+  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');$('darkBtn').disabled=true;$('pitchMic').disabled=true;$('dgMic').disabled=true;if(dgBuf){dgBuf=null;$('dgBell').hidden=true;$('dgProg').textContent='マイクを止めたので診断を中止しました。';$('dgMic').textContent='診断を始める（1分）'}
   for(const k of['cv1','lvv','frv','mtv'])$(k).textContent='—';$('bar').style.width='0';renderSlots();
 }
 let lastBanner=0;
@@ -902,7 +917,7 @@ function draw(fr,hopMs,spans,bursts){
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   $('fres').innerHTML='';$('fprog').textContent='読み込み中…';
-  try{fileRaw=await decodeFile(f);fileX=null;$('pitchFile').disabled=false;analyzeFile()}
+  try{fileRaw=await decodeFile(f);fileX=null;$('pitchFile').disabled=false;$('dgFile').disabled=false;analyzeFile()}
   catch(err){$('fprog').textContent='このファイルは読み込めませんでした。別の形式（m4a、mp3、wav、mp4）で試してください。'}
 });
 
@@ -1078,6 +1093,101 @@ function renderCredit(){
 $('crIn').addEventListener('change',e=>{const v=e.target.value;if(v==='')return;act('クレジット',()=>setCredit(+v))});
 $('crZero').addEventListener('click',()=>{act('精算',()=>setCredit(0));tap();toast('クレジット 0枚')});
 $('crAdd').addEventListener('click',()=>{act('15枚入れた',()=>setCredit((S.credit||0)+15));tap();toast(`クレジット 約${Math.round(S.credit)}枚`)});
+/* ===== ワンタッチ診断：1分の音から、騒音・レバー音・払い出しの電子音・メダル払い出しを測って設定を提案 ===== */
+let dgBuf=null,dgPos=0,dgRes=null;
+const pct=(a,q)=>{const b=Float32Array.from(a).sort();return b[Math.min(b.length-1,Math.floor(b.length*q))]};
+function diagnose(data,sr,marks){
+  const hp=256,hopMs=hp/sr*1000,nh=Math.floor((data.length-N)/hp),bw=sr/N;
+  const re=new Float32Array(N),im=new Float32Array(N),db=new Float32Array(N/2);
+  const pdb=new Float32Array(nh),hi=new Float32Array(nh),pf=new Float32Array(nh),pp=new Float32Array(nh);
+  const kHi0=Math.ceil(4000/bw),kHi1=Math.floor(Math.min(10000,sr/2-1)/bw),k0=Math.ceil(800/bw),k1=Math.floor(5000/bw),t0=Math.ceil(1200/bw),t1=Math.floor(4000/bw);
+  const tmp=new Float32Array(k1-k0+1);
+  for(let h=0;h<nh;h++){
+    const off=h*hp;let e=0;for(let i=0;i<hp;i++){const v=data[off+N-hp+i];e+=v*v}pdb[h]=10*Math.log10(e/hp+1e-12);
+    for(let i=0;i<N;i++){re[i]=data[off+i]*HANN[i];im[i]=0}fft(re,im);
+    let sh=0;for(let k=1;k<N/2;k++){const q=re[k]*re[k]+im[k]*im[k];db[k]=10*Math.log10(q+1e-12);if(k>=kHi0&&k<=kHi1)sh+=q}
+    hi[h]=10*Math.log10(sh+1e-12);
+    for(let k=k0;k<=k1;k++)tmp[k-k0]=db[k];tmp.sort();const med=tmp[tmp.length>>1];
+    let km=t0;for(let k=t0;k<=t1;k++)if(db[k]>db[km])km=k;
+    const a=db[km-1],b=db[km],c=db[km+1],d=(a-c)/(2*(a-2*b+c)||1);pf[h]=(km+Math.max(-.5,Math.min(.5,d)))*bw;pp[h]=b-med;
+  }
+  const floor=pct(pdb,0.2),hiFloor=pct(hi,0.2);
+  /* レバー音：跳ね上がりのしきい値を変えて、間隔がリールウェイト（約4.1秒）にそろうものを選ぶ */
+  const LK=Math.max(8,Math.round(300/hopMs)),jump=new Float32Array(nh);
+  for(let h=LK;h<nh;h++){const w=Array.from(pdb.subarray(h-LK,h)).sort((x,y)=>x-y);jump[h]=pdb[h]-w[LK>>1]}
+  let lev=null;
+  for(let T=5;T<=22;T++){
+    const ev=[];let last=-1e9;for(let h=LK;h<nh;h++){const t=h*hopMs;if(jump[h]>=T&&t-last>=3900){ev.push(t);last=t}}
+    let good=0,bad=0;const iv=[];for(let i=1;i<ev.length;i++){const d=ev[i]-ev[i-1];if(d<=4700){good++;iv.push(d)}else if(d>=7900&&d<=9400||d>=12000&&d<=14100)good+=0.5;else bad++}
+    const sc=good-bad*1.5;if(!lev||sc>=lev.sc-0.5)lev={T,sc:Math.max(sc,lev?lev.sc:sc),ev,good,bad,wait:iv.length?pct(iv,0.5)/1000:null};
+  }
+  const jumps=lev?lev.ev.map(t=>jump[Math.round(t/hopMs)]):[];
+  /* 払い出しの電子音：同じ高さの音が続く・細かく途切れながら続く（約70〜80ms間隔）ものを探す。毎ゲーム鳴る音（リール停止音など）は除く */
+  const segs=[];let cur=null;
+  for(let h=0;h<nh;h++){
+    if(pp[h]>=18){if(cur&&h-cur.e<=2&&Math.abs(pf[h]-cur.f)<=80){cur.e=h;cur.n++;cur.fs.push(pf[h])}else{cur={s:h,e:h,n:1,f:pf[h],fs:[pf[h]]};segs.push(cur)}}
+  }
+  for(const g of segs)g.f=pct(g.fs,0.5);
+  const ev=[];
+  for(let i=0;i<segs.length;i++){const g=segs[i];if(g.used)continue;
+    const tr=[g];for(let j=i+1;j<segs.length;j++){const q=segs[j],gap=(q.s-tr[tr.length-1].s)*hopMs;if(gap>140)break;if(Math.abs(q.f-g.f)<=80&&gap>=45){tr.push(q);q.used=true}}
+    const dur=(tr[tr.length-1].e-g.s)*hopMs;
+    if((tr.length>=4||dur>=200)&&dur<=2500)ev.push({t:g.s*hopMs,f:pct(tr.flatMap(x=>x.fs),0.5),dur,s:g.s,e:tr[tr.length-1].e});
+  }
+  const games=Math.max(1,lev?lev.ev.length:1),byF=new Map();
+  const marked=marks&&marks.length?ev.filter(e=>marks.some(m=>m-e.t>=-500&&m-e.t<=6000)):null;
+  for(const e of (marked||ev)){const k=Math.round(e.f/50)*50;if(!byF.has(k))byF.set(k,[]);byF.get(k).push(e)}
+  let beep=null;
+  for(const [k,list] of byF){const near=[...(byF.get(k-50)||[]),...list,...(byF.get(k+50)||[])];
+    if(near.length>Math.max(3,games*0.5)&&!marked)continue; // 毎ゲームのように鳴る音は払い出しではない
+    const cov=marked?new Set(marks.filter(m=>near.some(e=>m-e.t>=-500&&m-e.t<=6000))).size:0;
+    if(!beep||cov>beep.cov||(cov===beep.cov&&near.length>beep.list.length))beep={f:k,list:near,cov}}
+  if(beep)beep.sure=!!marked;
+  if(beep){
+    beep.f=Math.round(pct(beep.list.map(e=>e.f),0.5)/10)*10;
+    const lv=[];const ana=makeAnalyzer(sr,beep.f),fr=new Float32Array(N);const mb=[];
+    for(let h=0;h<nh;h+=4){fr.set(data.subarray(h*hp,h*hp+N));mb.push(ana(fr).m)}
+    const mBase=pct(mb,0.2);
+    for(const e of beep.list){let m=-200;for(let h=e.s;h<=e.e;h++){fr.set(data.subarray(h*hp,h*hp+N));m=Math.max(m,ana(fr).m)}lv.push(m-mBase)}
+    beep.rel=pct(lv,0.5);beep.n=new Set(beep.list.map(e=>Math.round(e.t/1500))).size;
+  }
+  /* メダルが下皿に落ちる音：高い音域のジャラジャラが0.8秒以上 */
+  let clat=0;{let st=-1,last=-1,act=0;for(let h=0;h<=nh;h++){const on=h<nh&&hi[h]>hiFloor+28;
+    if(on){if(st<0||(h-last)*hopMs>200){if(st>=0&&act*hopMs>=800)clat++;st=h;act=0}last=h;act++}}
+    if(st>=0&&act*hopMs>=800)clat++}
+  return{marks:marks?marks.length:0,sec:data.length/sr,floor,lev,levRel:jumps.length?pct(jumps,0.5):null,beep,clat};
+}
+function dgRender(r,src){
+  const it=(cls,mark,title,sub)=>`<div class="it"><b class="${cls}">${mark}</b><b>${esc(title)}</b>${sub?`<span>${esc(sub)}</span>`:''}</div>`;
+  let h=`<div class="mute">${esc(src)}・${Math.round(r.sec)}秒分を測りました</div>`;
+  const L=r.lev,g=L?L.ev.length:0,maxG=Math.floor(r.sec/4.1)+1;
+  h+=g>=3?it('ok','✓',`レバー音：${g}ゲーム（最大${maxG}ゲーム）`,`リールウェイト約${L.wait?L.wait.toFixed(1):'—'}秒・騒音から+${r.levRel.toFixed(0)}dBの跳ね上がり。しきい値を${L.T}dBに合わせます。`)
+        :it('ng','×','レバー音：うまく拾えませんでした','もう少し長く打つか、スマホを台に近づけてください。');
+  const B=r.beep;
+  if(B&&B.rel!=null&&B.sure){const sug=Math.max(8,Math.min(32,Math.round(B.rel-10)));B.sug=sug;
+    h+=it(B.rel>=20?'ok':'wa',B.rel>=20?'✓':'△',`払い出しの電子音：約${B.f}Hz（ベル${B.cov}/${r.marks}回で確認）`,`騒音より+${B.rel.toFixed(0)}dB。${B.rel>=20?'十分な大きさです。':'小さめです。スマホの下端（マイク）をスピーカーの穴にもっと近づけてください。'}高さを${B.f}Hz、自分の台とみなす大きさを${sug}dBに合わせます。`)}
+  else if(B&&B.rel!=null)h+=it('wa','？',`払い出しの電子音の候補：約${B.f}Hz・${B.n}回`,'ベルのときにボタンを押していないので、払い出しの音かどうか確かめられません。高さは変えません。マイクで診断し、ベルが揃ったら黄色いボタンを押すと確実に測れます。');
+  else h+=it('ng','×','払い出しの電子音：見つかりませんでした',r.clat?'代わりにメダルが下皿に落ちる音がありました。':'診断中にベルなどの払い出しがなかったか、電子音が小さすぎます。ベルが来るまで打ってからもう一度試してください。');
+  if(r.clat)h+=it(B?'wa':'ng','!',`メダルが下皿に落ちる音：${r.clat}回`,'クレジットが50枚を超えて、払い出しがメダルで出ている可能性が高いです。精算して41枚以下にしてください。電子音で数えられません。');
+  else h+=it('ok','✓','メダル払い出し：なし','クレジットは50枚未満のようです。');
+  h+=`<div class="mute">周りの騒音の基準：${r.floor.toFixed(0)} dBFS（マイクの入力の目安）</div>`;
+  if((L&&g>=3)||(B&&B.rel!=null&&B.sure))h+=`<button type="button" id="dgApply">この設定を使う</button>`;
+  $('dgOut').innerHTML=h;$('dgOut').hidden=false;dgRes=r;
+}
+function dgRun(data,sr,src,marks){$('dgProg').textContent='解析中…';setTimeout(()=>{try{const r=diagnose(data,sr,marks);dgRender(r,src);$('dgProg').textContent='';log(`ワンタッチ診断（${src}）：レバー${r.lev?r.lev.ev.length:0}G・電子音${r.beep?r.beep.f+'Hz '+r.beep.n+'回':'なし'}・メダル音${r.clat}回`);save();renderAll()}catch(e){$('dgProg').textContent='解析できませんでした。'}},30)}
+let dgMarks=[];
+function dgFinish(){const d=dgBuf.subarray(0,dgPos);dgBuf=null;$('dgBell').hidden=true;$('dgMic').textContent='診断を始める（1分）';vib([100,60,100]);toast('診断が終わりました');dgRun(d,rawSr,'マイク',dgMarks.slice())}
+$('dgBell').addEventListener('click',()=>{if(!dgBuf)return;dgMarks.push(dgPos/rawSr*1000);$('dgBellN').textContent=dgMarks.length;tap()});
+$('dgMic').addEventListener('click',()=>{
+  if(dgBuf){if(dgPos>rawSr*15)dgFinish();else{dgBuf=null;$('dgBell').hidden=true;$('dgMic').textContent='診断を始める（1分）';$('dgProg').textContent='中止しました。'}return}
+  dgBuf=new Float32Array(Math.round(rawSr*60));dgPos=0;dgMarks=[];$('dgBellN').textContent=0;$('dgBell').hidden=false;$('dgOut').hidden=true;$('dgMic').textContent='途中で終える';
+  const tick=()=>{if(!dgBuf)return;$('dgProg').textContent=`測定中… ${Math.floor(dgPos/rawSr)}秒 / 60秒（普通に打ってください）`;setTimeout(tick,500)};tick();
+});
+$('dgFile').addEventListener('click',()=>{if(fileRaw)dgRun(fileRaw.data,fileRaw.sr,'録音ファイル')});
+$('dgOut').addEventListener('click',e=>{if(!e.target.closest('#dgApply')||!dgRes)return;const r=dgRes,ch=[];
+  if(r.lev&&r.lev.ev.length>=3){ch.push(`レバー${S.levDb}→${r.lev.T}dB`);S.levDb=r.lev.T}
+  if(r.beep&&r.beep.rel!=null&&r.beep.sure){ch.push(`高さ${S.freq}→${r.beep.f}Hz`,`大きさ${S.beepDb}→${r.beep.sug}dB`);S.freq=r.beep.f;S.beepDb=r.beep.sug}
+  log('診断の設定を反映：'+ch.join('・'));save();syncSettings();renderAll();toast('設定を反映しました');$('dgProg').textContent='反映しました：'+ch.join('・');clearTimeout(aT);aT=setTimeout(analyzeFile,300)});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
