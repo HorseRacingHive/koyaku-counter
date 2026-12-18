@@ -1165,9 +1165,11 @@ function diagnose(data,sr,marks){
     beep.rel=pct(lv,0.5);beep.n=new Set(beep.list.map(e=>Math.round(e.t/1500))).size;
   }
   /* メダルが下皿に落ちる音：高い音域のジャラジャラが0.8秒以上 */
-  let clat=0;{let st=-1,last=-1,act=0;for(let h=0;h<=nh;h++){const on=h<nh&&hi[h]>hiFloor+28;
-    if(on){if(st<0||(h-last)*hopMs>200){if(st>=0&&act*hopMs>=800)clat++;st=h;act=0}last=h;act++}}
-    if(st>=0&&act*hopMs>=800)clat++}
+  /* 手でメダルを触る音とは区別できないので、ベルのボタンを押した直前にあったものだけを数える */
+  const cl=[];{let st=-1,last=-1,act=0;for(let h=0;h<=nh;h++){const on=h<nh&&hi[h]>hiFloor+28;
+    if(on){if(st<0||(h-last)*hopMs>200){if(st>=0&&act*hopMs>=800)cl.push(st*hopMs);st=h;act=0}last=h;act++}}
+    if(st>=0&&act*hopMs>=800)cl.push(st*hopMs)}
+  const clat=marks&&marks.length?marks.filter(m=>cl.some(t=>m-t>=-500&&m-t<=6000)&&!(beep&&beep.sure&&beep.list.some(e=>m-e.t>=-500&&m-e.t<=6000))).length:0;
   return{marks:marks?marks.length:0,sec:data.length/sr,floor,lev,levRel:jumps.length?pct(jumps,0.5):null,beep,clat};
 }
 function dgRender(r,src){
@@ -1181,8 +1183,8 @@ function dgRender(r,src){
     h+=it(B.rel>=20?'ok':'wa',B.rel>=20?'✓':'△',`払い出しの電子音：約${B.f}Hz（ベル${B.cov}/${r.marks}回で確認）`,`騒音より+${B.rel.toFixed(0)}dB。${B.rel>=20?'十分な大きさです。':'小さめです。スマホの下端（マイク）をスピーカーの穴にもっと近づけてください。'}高さを${B.f}Hz、自分の台とみなす大きさを${sug}dBに合わせます。`)}
   else if(B&&B.rel!=null)h+=it('wa','？',`払い出しの電子音の候補：約${B.f}Hz・${B.n}回`,'ベルのときにボタンを押していないので、払い出しの音かどうか確かめられません。高さは変えません。マイクで診断し、ベルが揃ったら黄色いボタンを押すと確実に測れます。');
   else h+=it('ng','×','払い出しの電子音：見つかりませんでした',r.clat?'代わりにメダルが下皿に落ちる音がありました。':'診断中にベルなどの払い出しがなかったか、電子音が小さすぎます。ベルが来るまで打ってからもう一度試してください。');
-  if(r.clat)h+=it(B?'wa':'ng','!',`メダルが下皿に落ちる音：${r.clat}回`,'クレジットが50枚を超えて、払い出しがメダルで出ている可能性が高いです。精算して41枚以下にしてください。電子音で数えられません。');
-  else h+=it('ok','✓','メダル払い出し：なし','クレジットは50枚未満のようです。');
+  if(r.clat)h+=it(B&&B.sure?'wa':'ng','!',`ベル${r.clat}回で電子音がなく、メダルの音がしました`,'クレジットが50枚を超えて、払い出しがメダルで出ている可能性が高いです。精算して41枚以下にしてください。');
+  else if(r.marks)h+=it('ok','✓','メダル払い出し：なし','ベルのときにメダルが下皿に落ちる音はありませんでした。');
   h+=`<div class="mute">周りの騒音の基準：${r.floor.toFixed(0)} dBFS（マイクの入力の目安）</div>`;
   if((L&&g>=3)||(B&&B.rel!=null&&B.sure))h+=`<button type="button" id="dgApply">この設定を使う</button>`;
   $('dgOut').innerHTML=h;$('dgOut').hidden=false;dgRes=r;
