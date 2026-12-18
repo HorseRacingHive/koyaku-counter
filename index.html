@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>小役カウンター 音判定</title>
-<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。BIG中スイカ、フェザーランプやREG中サイドランプの色も記録できる。レバー音で回転数も自動で数え、ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定、BIG・REGのワンタップボタン、ファンファーレの登録と照合、録音ファイルでの判定確認がある。暗い画面に赤と黄色の大きなボタン。">
+<meta name="claude:search" content="パチスロの払い出しの電子音をマイクで拾って小役を自動カウントし、ボーナスの曲やファンファーレも聞き分けてボーナス回数を数えるツール。BIG中スイカ、フェザーランプやREG中サイドランプの色も記録できる。レバー音で回転数も自動で数え、ボーナス中はベルを通常時のカウントから外し、隣の台の音と間違えないよう音量で自分の台に絞る。ドラゴンハナハナ閃光向けの初期設定。上部にゲーム数とBIG・REG・合算・ベル確率を常に表示し、下のタブでカウント・ボーナス・示唆・設定を切り替える。役のパネルは全体がタップ枠で、戻すボタンで直前の操作を取り消せる。">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="theme-color" content="#11131b">
+<meta name="theme-color" content="#0d0f16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -16,169 +16,128 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#11131b;--card:#1b1e2a;--line:#2c3142;--ink:#f3f1ec;--mute:#9aa0b4;--red:#ff3b5c;--yel:#ffd23f;--grn:#3ddc97;--pink:#ff7ac8}
-*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#0d0f16;--card:#181b26;--card2:#1f2331;--line:#2a2f40;--ink:#f3f1ec;--mute:#959bb0;--red:#ff3b5c;--yel:#ffd23f;--grn:#3ddc97;--pink:#ff7ac8;--blue:#5b9bff;--tabh:64px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{scroll-padding-top:150px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
-main{max-width:760px;margin:0 auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
-h1{font-size:30px;line-height:1.1;margin:8px 0 4px;font-weight:900}
-h2{font-size:20px;margin:28px 0 10px}
+main{max-width:760px;margin:0 auto;padding:12px 14px;padding-bottom:calc(var(--tabh) + 24px + env(safe-area-inset-bottom))}
+h2{font-size:17px;margin:22px 0 10px;color:var(--mute);font-weight:700;letter-spacing:.04em}
+h2:first-child{margin-top:6px}
 p{margin:6px 0}
 .mute{color:var(--mute);font-size:14px}
 button,input{font:inherit;color:inherit}
-button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
-input[type=number],input[type=text]{font-size:16px;min-height:44px;background:#0c0e14;border:1px solid var(--line);border-radius:10px;padding:0 10px;width:100%}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);padding:0 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4;cursor:default;transform:none}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+input[type=number],input[type=text]{font-size:16px;min-height:44px;background:#0a0c12;border:1px solid var(--line);border-radius:10px;padding:0 10px;width:100%}
 input[type=range]{width:100%;accent-color:var(--red)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<main>
-<style>
-#banner{position:sticky;top:env(safe-area-inset-top);z-index:5;margin:0 -16px;padding:10px 16px;background:var(--red);color:#fff;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#banner[hidden]{display:none}
-#banner.tent{background:#b8860b}
-#banner b{font-size:18px}
-#banner span{flex:1 1 200px}
-#banner button{background:#fff;color:#111;border:0;font-weight:700}
-#go{background:var(--red);border-color:var(--red);color:#fff;font-weight:900;font-size:18px;width:100%;min-height:56px;margin:12px 0 4px}
-#go.on{background:#2a2e3d;border-color:var(--red);color:var(--red)}
-.meter{position:relative;height:22px;background:#0c0e14;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:6px 0}
+[hidden]{display:none!important}
+
+/* ===== 上部（常に表示） ===== */
+#top{position:sticky;top:0;z-index:10;background:rgba(13,15,22,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+#top>div{max-width:760px;margin:0 auto}
+.bar1{display:flex;gap:6px;align-items:center;padding:8px 10px 4px}
+#go{display:flex;align-items:center;gap:7px;background:var(--red);border-color:var(--red);color:#fff;font-weight:900;font-size:15px;padding:0 12px;white-space:nowrap;flex:none}
+#go .dot{width:10px;height:10px;border-radius:50%;background:#fff;flex:none}
+#go.on{background:#2a1a20;color:#ff8aa0}
+#go.on .dot{background:var(--red);box-shadow:0 0 0 0 rgba(255,59,92,.7);animation:pulse 1.4s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(255,59,92,0)}100%{box-shadow:0 0 0 0 rgba(255,59,92,0)}}
+.games{flex:1;display:flex;align-items:center;gap:4px;position:relative}
+.games label{font-size:12px;color:var(--mute);white-space:nowrap;flex:none}
+.games input{flex:1;text-align:center;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;padding:0 4px;min-width:3.5em}
+.games button{width:40px;padding:0;font-size:20px;font-weight:700;flex:none}
+#gflash{position:absolute;right:46px;top:-4px;color:var(--grn);font-weight:900;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+#undo{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;width:52px;padding:0;font-size:18px;gap:2px}
+#undo small{font-size:10px;color:var(--mute)}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:2px 10px 8px;font-variant-numeric:tabular-nums}
+.kpi div{background:var(--card);border-radius:10px;padding:4px 8px;line-height:1.15}
+.kpi small{display:block;font-size:11px;color:var(--mute)}
+.kpi b{font-size:22px;font-weight:900}
+.kpi i{display:block;font-style:normal;font-size:12px;color:var(--yel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi div:nth-child(1) b{color:var(--pink)}
+.kpi div:nth-child(2) b{color:var(--blue)}
+#banner{padding:8px 12px;background:var(--red);color:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:none!important}
+#banner.tent{background:#a8790a}
+#banner b{font-size:17px}
+#banner span{flex:1 1 180px;font-size:13px}
+#banner button{background:#fff;color:#111;border:0;font-weight:700;min-height:40px;font-size:14px}
+
+/* ===== 下のタブ ===== */
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(13,15,22,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{height:var(--tabh);border:0;border-radius:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--mute);position:relative}
+#tabs button:active{transform:none}
+#tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tabs button[aria-selected=true]{color:var(--ink)}
+#tabs button[aria-selected=true]::before{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--red)}
+
+/* ===== カウント ===== */
+.live{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:10px 12px;margin:0 0 10px}
+.live>div:last-child{flex:1}
+#est{font-size:40px;font-weight:900;line-height:1;color:var(--yel);font-variant-numeric:tabular-nums;min-width:2ch;text-align:center}
+.meter{position:relative;height:14px;background:#0a0c12;border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:2px 0 6px}
 #bar{height:100%;width:0;background:linear-gradient(90deg,var(--grn),var(--yel),var(--red))}
 #thrMark{position:absolute;top:0;bottom:0;width:2px;background:#fff}
-.stat{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.stat{display:flex;gap:4px 10px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
 .stat b{color:var(--ink);font-variant-numeric:tabular-nums}
-#est{font-size:52px;font-weight:900;line-height:1;color:var(--yel);font-variant-numeric:tabular-nums;min-width:2.2ch;text-align:center}
-.live{display:flex;gap:16px;align-items:center;background:var(--card);border-radius:16px;padding:14px;margin:10px 0}
-.live>div:last-child{flex:1}
-</style>
-<div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bEnd2">ボーナス終了</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
-
-<h1>小役カウンター <span style="color:var(--red)">音判定</span></h1>
-<p class="mute">払い出しの電子音でベルを、レバー音で回転数を、登録したファンファーレとボタンでボーナスを数えます。</p>
-
-<button id="go" type="button">マイク開始</button>
-<div class="row" style="margin:6px 0"><button type="button" id="recBtn" style="flex:1" disabled>診断用に録音</button><span id="recOut" class="row"></span></div>
-<p id="micMsg" class="mute"></p>
-
-<div class="live">
-  <div id="est" aria-live="polite">–</div>
-  <div>
-    <div class="meter"><div id="bar"></div><div id="thrMark"></div></div>
-    <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span></div>
-  </div>
-</div>
-<style>
-#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
-.role{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
-.role .nm{font-weight:700}
-.role .nm small{color:var(--mute);font-weight:400;margin-left:6px}
-.role .ct{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-.role .pr{color:var(--yel);font-size:15px;font-variant-numeric:tabular-nums}
-.role .bt{display:flex;gap:6px;grid-row:span 2}
-.role .bt button{width:48px;padding:0;font-size:22px;font-weight:700}
-.role.unk .ct{color:var(--mute)}
-.games{display:flex;gap:8px;align-items:center;margin:12px 0}
-.games label{white-space:nowrap;flex:none}
-.games input{flex:1;width:auto;min-width:4em}
-.games button{flex:none}
-.fix{background:var(--card);border:1px solid var(--yel);border-radius:16px;padding:12px 14px;margin:10px 0}
-.fix p{margin:0 0 8px}
-.fix .row button{flex:1 1 auto}
-#bonusRoles{font-size:14px;color:var(--mute);margin:8px 0}
-#log{list-style:none;padding:0;margin:8px 0;font-size:14px;max-height:200px;overflow:auto;border-top:1px solid var(--line)}
+.fix{background:#2a2410;border:1px solid var(--yel);border-radius:14px;padding:10px 12px;margin:0 0 10px}
+.fix p{margin:0 0 8px;font-size:14px}
+.fix .row button{flex:1 1 auto;min-height:40px;font-size:14px}
+#board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.role{position:relative;--c:var(--yel)}
+.role.c1{--c:var(--grn)}.role.c2{--c:var(--pink)}.role.c3{--c:var(--blue)}
+.role.unk{--c:var(--mute)}
+.role .tap{width:100%;min-height:128px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;padding:10px 12px;border-radius:16px;background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-left:5px solid var(--c)}
+.role .nm{font-weight:900;font-size:16px;padding-right:44px}
+.role .nm small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+.role .ct{font-size:46px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:var(--c)}
+.role .pr{font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700}
+.role.unk .ct{font-size:34px}
+.role .minus{position:absolute;top:6px;right:6px;width:44px;min-height:40px;padding:0;font-size:22px;font-weight:700;background:rgba(0,0,0,.35)}
+.role.hit .tap{animation:hit .45s ease-out}
+@keyframes hit{0%{box-shadow:0 0 0 0 var(--c);background:var(--c)}100%{box-shadow:0 0 0 10px transparent}}
+#bonusRoles{font-size:13px;color:var(--mute);margin:8px 2px}
+.logbox{background:var(--card);border-radius:14px;margin:12px 0;padding:0 12px}
+.logbox summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;gap:6px}
+#log{list-style:none;padding:0;margin:0 0 8px;font-size:13px;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
 #log li{padding:6px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-#log li b{color:var(--yel)}
-</style>
-<h2>小役（通常時）</h2>
-<div class="games">
-  <label for="games">総ゲーム数</label>
-  <input type="number" id="games" inputmode="numeric" min="0" placeholder="データカウンターの値">
-  <button type="button" data-g="-1" style="padding:0 10px;white-space:nowrap">−1G</button><button type="button" data-g="1" style="padding:0 10px;white-space:nowrap">＋1G</button>
-  <span id="gflash" style="color:var(--grn);font-weight:900;opacity:0;transition:opacity .3s;white-space:nowrap">+1G</span>
-</div>
-<p class="mute" style="margin-top:-6px">打ち始めにデータカウンターの値を入れておくと、レバー音で自動で増えていきます。ずれたら直接直してください。</p>
-<div id="board"></div>
-<p id="bonusRoles"></p>
-<div class="fix" id="fix" hidden>
-  <p id="fixMsg"></p>
-  <div class="row" id="fixBtns"></div>
-</div>
-<ul id="log"></ul>
+.tip{font-size:13px}
 
-<style>
-.bon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.bon button{min-height:60px;font-weight:900;font-size:17px;line-height:1.2}
+/* ===== ボーナス ===== */
+.bon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px}
+.bon button{min-height:84px;font-weight:900;font-size:18px;line-height:1.2;border-radius:16px}
 #tBigP{background:var(--pink);border-color:var(--pink);color:#111}
 #tBigW{background:#f3f1ec;border-color:#f3f1ec;color:#111}
 #tReg{background:#4a7dff;border-color:#4a7dff;color:#fff}
-.bsum{display:flex;gap:16px;flex-wrap:wrap;background:var(--card);border-radius:16px;padding:12px 14px;font-variant-numeric:tabular-nums}
-.bsum div{flex:1 1 90px}
-.bsum small{display:block;color:var(--mute);font-size:13px}
-.bsum b{font-size:30px;font-weight:900;line-height:1.1}
-.bsum i{display:block;font-style:normal;color:var(--yel);font-size:14px}
-#bonBoard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:6px;margin:8px 0}
-.bb{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 12px;font-size:14px}
+#bEnd{width:100%;min-height:52px;font-weight:700}
+#bonBoard{display:grid;gap:6px}
+.bb{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 14px}
 .bb span{flex:1}
-.bb b{font-size:20px;font-variant-numeric:tabular-nums;min-width:1.5ch;text-align:right}
-.bb button{width:40px;padding:0;font-size:18px}
-</style>
-<h2>ボーナス</h2>
-<div class="bon">
-  <button type="button" id="tBigP">BIG<br>ピンク7</button>
-  <button type="button" id="tBigW">BIG<br>白7</button>
-  <button type="button" id="tReg">REG</button>
-</div>
-<div class="row"><button type="button" id="bEnd" style="flex:1">ボーナス終了</button></div>
-<div class="bsum" style="margin-top:10px">
-  <div><small>BIG</small><b id="sBig">0</b><i id="pBig">—</i></div>
-  <div><small>REG</small><b id="sReg">0</b><i id="pReg">—</i></div>
-  <div><small>合算</small><b id="sSum">0</b><i id="pSum">—</i></div>
-</div>
-<div id="bonBoard"></div>
+.bb b{font-size:22px;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right;margin-right:4px}
+.bb button{width:44px;padding:0;font-size:20px}
 
-<style>
-.ask{background:var(--card);border:2px solid var(--yel);border-radius:16px;padding:12px 14px;margin:10px 0}
-.ask p{margin:0 0 8px;font-weight:700}
-.colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
-.colors button{min-height:52px;padding:0;font-weight:900;color:#111;border:0}
-.hintbox{display:grid;gap:12px;background:var(--card);border-radius:16px;padding:12px 14px}
+/* ===== 示唆 ===== */
+.hintbox{display:grid;gap:16px;background:var(--card);border-radius:16px;padding:12px 14px}
 .hintbox h3{margin:0 0 6px;font-size:15px}
 .hrow{display:flex;align-items:center;gap:8px}
-.hrow .v{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;min-width:2ch}
+.hrow .v{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;min-width:2ch}
 .hrow .r{flex:1;color:var(--yel);font-size:14px}
-.hrow button{width:48px;padding:0;font-size:22px;font-weight:700}
+.hrow button{width:52px;padding:0;font-size:22px;font-weight:700}
 .cc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .cc div{display:grid;gap:4px;text-align:center}
-.cc button.c{min-height:56px;padding:0;border:0;color:#111;font-weight:900;font-size:13px;line-height:1.2}
-.cc button.c b{display:block;font-size:22px}
+.cc button.c{min-height:64px;padding:0;border:0;color:#111;font-weight:900;font-size:13px;line-height:1.2}
+.cc button.c b{display:block;font-size:24px}
 .cc button.m{min-height:36px;padding:0;font-size:16px}
 .cc small{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
-</style>
-<button type="button" id="reset" style="margin:10px 0">カウントをリセット</button>
-<div class="ask" id="ask" hidden></div>
-<h2>設定示唆</h2>
-<div class="hintbox">
-  <div>
-    <h3>BIG中スイカ</h3>
-    <div class="hrow"><span class="v" id="hSuika">0</span><span class="r" id="hSuikaR"></span>
-      <button type="button" data-hs="-1" aria-label="BIG中スイカを1減らす">−</button><button type="button" data-hs="1" aria-label="BIG中スイカを1増やす">＋</button></div>
-  </div>
-  <div>
-    <h3>フェザーランプ（ボーナス終了時）</h3>
-    <div class="cc" id="hFeather"></div>
-  </div>
-  <div>
-    <h3>REG中サイドランプ（スイカ揃い時）</h3>
-    <div class="cc" id="hSide"></div>
-  </div>
-  <p class="mute" style="margin:0">色をタップで+1、下の−で1減らします。</p>
-</div>
 
+/* ===== ボーナス後の入力（下から出るシート） ===== */
+.ask{position:fixed;left:0;right:0;bottom:calc(var(--tabh) + env(safe-area-inset-bottom));z-index:11;max-width:760px;margin:0 auto;max-height:70vh;overflow:auto;background:#1d2130;border:2px solid var(--yel);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 14px 10px;box-shadow:0 -12px 40px rgba(0,0,0,.6)}
+.ask p{margin:0 0 8px;font-weight:700}
+.colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.colors button{min-height:56px;padding:0;font-weight:900;color:#111;border:0}
 
-<style>
+/* ===== 設定 ===== */
 .reg{display:grid;gap:8px}
 .slot{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center}
 .slot .st{font-size:13px;color:var(--mute)}
@@ -186,139 +145,234 @@ input[type=range]{width:100%;accent-color:var(--red)}
 .slot .row{grid-column:1/-1}
 .slot label.fbtn{display:inline-flex;align-items:center;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:0 14px;cursor:pointer}
 .slot label.fbtn input{display:none}
-</style>
-<h2>ファンファーレの登録</h2>
-<p class="mute">マイク開始中に、ファンファーレが鳴ったら（鳴り終わってからでも10秒以内なら）「今の音で登録」を押します。直前10秒のうち一番大きい3秒を照合用に保存します。ファンファーレだけを録った音声ファイルからも登録できます。</p>
-<div class="reg" id="slots"></div>
-
-<style>
 .set{display:grid;gap:14px;background:var(--card);border-radius:16px;padding:14px}
 .set label{display:block;font-size:15px}
 .set label span{float:right;color:var(--yel);font-variant-numeric:tabular-nums}
 .set .hint{font-size:13px;color:var(--mute);margin:2px 0 0}
-.set h3{margin:6px 0 0;font-size:16px}
+.set h3{margin:6px 0 0;font-size:16px;color:var(--yel)}
 .chk{display:flex;gap:10px;align-items:center}
 .chk input{width:22px;height:22px;accent-color:var(--red);flex:none}
 .rt{display:grid;grid-template-columns:minmax(0,1fr) 90px 48px;gap:6px;align-items:center}
 .rt .h{font-size:13px;color:var(--mute)}
 .rt button{padding:0}
-</style>
-<h2>判定の設定</h2>
-<div class="set">
-  <h3>回転数（レバー音）</h3>
-  <div class="chk"><input type="checkbox" id="autoGames"><label for="autoGames">レバー音で総ゲーム数を自動で数える</label></div>
-  <div>
-    <label for="levDb">レバー音とみなす音の跳ね上がり <span id="levDbL"></span></label>
-    <input type="range" id="levDb" min="4" max="25" step="1">
-    <p class="hint">直前0.3秒より急にこれだけ大きくなった瞬間をレバーとみなします（前のゲームから3.9秒以上空いているときだけ）。多く数えるなら上げ、取りこぼすなら下げます。</p>
-  </div>
-  <div class="chk"><input type="checkbox" id="fillGames"><label for="fillGames">取りこぼしを補う（間隔がリールウェイトのちょうど2倍・3倍なら、間に1〜2ゲームあったとみなす）</label></div>
-  <div class="chk"><input type="checkbox" id="gamesInBonus"><label for="gamesInBonus">ボーナス中のゲームも数える（データカウンターがボーナス中も数える店ならオン）</label></div>
-  <div class="chk"><input type="checkbox" id="onePerGame"><label for="onePerGame">払い出しは1ゲーム1回まで・レバー直後の音は払い出しにしない</label></div>
-
-  <h3>払い出し（電子音）</h3>
-  <div>
-    <label for="freq">電子音の高さ <span id="freqL"></span></label>
-    <input type="range" id="freq" min="800" max="4000" step="10">
-    <p class="hint">ドラゴンハナハナ閃光の払い出し音は録音で約1950Hzでした。</p>
-  </div>
-  <div>
-    <label for="thr">目立ち度のしきい値 <span id="thrL"></span></label>
-    <input type="range" id="thr" min="3" max="20" step="0.5">
-    <p class="hint">電子音の高さの音が、周りの高さの音よりこれだけ大きいと「鳴っている」とみなします。</p>
-  </div>
-  <div>
-    <label for="beepDb">自分の台とみなす電子音の大きさ <span id="beepDbL"></span></label>
-    <input type="range" id="beepDb" min="5" max="45" step="1">
-    <p class="hint">電子音の高さの帯域が、周りの騒音（直近30秒の静かなとき）よりこれだけ大きいときだけ数えます。隣の台の払い出しを数えてしまうなら上げ、自分の台の払い出しを取りこぼすなら下げます。録音では自分の台の「ピッ」は騒音より約30dB大きく入っていました。</p>
-  </div>
-  <div>
-    <label for="grp">払い出しの区切り <span id="grpL"></span></label>
-    <input type="range" id="grp" min="60" max="500" step="5">
-    <p class="hint">「ピッ」の途切れがこれより短ければ、同じ払い出しの続きとみなします。払い出しは約80ms間隔で途切れずに鳴るので、短めにしておくと、間隔がばらつくメダル投入やMAXベットの音をつなげずに済みます。</p>
-  </div>
-  <div>
-    <label for="msPer">1枚あたりの鳴っている時間 <span id="msPerL"></span></label>
-    <input type="range" id="msPer" min="6" max="45" step="0.5">
-    <p class="hint">判定を直すボタンを押すたびに自動で調整されます。</p>
-  </div>
-  <div>
-    <label for="minMs">数える最短の長さ <span id="minMsL"></span></label>
-    <input type="range" id="minMs" min="10" max="150" step="5">
-    <p class="hint">これより短いものは騒音として無視します。初期値ではチェリー（2枚）も無視されます。</p>
-  </div>
-  <div class="chk"><input type="checkbox" id="autoSmall"><label for="autoSmall">スイカ・チェリーも自動で数える（オフのときはベルだけを自動で数え、短い音は無視します。スイカ・チェリーは＋ボタンで数えてください）</label></div>
-  <div class="chk"><input type="checkbox" id="countInBonus"><label for="countInBonus">ボーナス中も払い出しを数える（BIG中スイカ用。曲の音で誤カウントすることがあります）</label></div>
-
-  <h3>ボーナスの終了</h3>
-  <div class="chk"><input type="checkbox" id="autoEndGames"><label for="autoEndGames">ボーナス中のゲーム数で自動で通常時に戻す（レバー音の自動カウントがオンのとき）</label></div>
-  <div>
-    <label for="bigG">BIGのゲーム数 <span id="bigGL"></span></label>
-    <input type="range" id="bigG" min="5" max="60" step="1">
-  </div>
-  <div>
-    <label for="regG">REGのゲーム数 <span id="regGL"></span></label>
-    <input type="range" id="regG" min="3" max="30" step="1">
-    <p class="hint">初期値は仮の値です。ボーナス終了ボタンで終えると、そのときの実際のゲーム数を覚えて自動で調整します。種類がわからないボーナスはBIGのゲーム数を使います。</p>
-  </div>
-
-  <h3>ボーナスの検知</h3>
-  <div class="chk"><input type="checkbox" id="autoMusic"><label for="autoMusic">ボーナスの曲を検知したら自動で切り替える（店内BGMで誤作動することがあるので初期設定はオフ。ファンファーレの登録とボタンだけでもボーナスは数えられます）</label></div>
-  <div>
-    <label for="musDb">自分の台とみなす音量差 <span id="musDbL"></span></label>
-    <input type="range" id="musDb" min="4" max="30" step="1">
-    <p class="hint">周りの騒音（直近30秒の静かなときの音量）より、これだけ大きい音だけを自分の台の音とみなします。隣の台のボーナス曲に反応するなら上げてください。曲の検知と登録音の照合の両方に効きます。</p>
-  </div>
-  <div>
-    <label for="musStart">曲と判断するまでの時間 <span id="musStartL"></span></label>
-    <input type="range" id="musStart" min="1" max="10" step="0.5">
-  </div>
-  <div>
-    <label for="confirmSec">ボーナス確定とみなす曲の長さ <span id="confirmSecL"></span></label>
-    <input type="range" id="confirmSec" min="5" max="60" step="1">
-    <p class="hint">曲の検知だけで切り替わったときは仮のボーナス中です。曲がこの時間続くか、登録音の一致やボタンで確定します。確定前に曲が止まったら誤検知とみなして、保留中のベルを通常時に戻します。</p>
-  </div>
-  <div class="chk"><input type="checkbox" id="autoEnd"><label for="autoEnd">曲が止まったら自動で通常時に戻す（騒音で判断を誤りやすいので初期設定はオフ。ゲーム数での自動終了を使ってください）</label></div>
-  <div>
-    <label for="musEnd">曲が止まったと判断する時間 <span id="musEndL"></span></label>
-    <input type="range" id="musEnd" min="2" max="15" step="0.5">
-  </div>
-  <div>
-    <label for="bigSec">BIGとREGの境目 <span id="bigSecL"></span></label>
-    <input type="range" id="bigSec" min="20" max="180" step="5">
-    <p class="hint">種類がわからないまま終わったボーナスは、この長さ以上ならBIG（色不明）、未満ならREGにします。実際の長さを見て合わせてください。</p>
-  </div>
-  <div>
-    <label for="tplThr">照合のしきい値 <span id="tplThrL"></span></label>
-    <input type="range" id="tplThr" min="0.3" max="0.95" step="0.01">
-    <p class="hint">登録した音との一致度がこれを超えたら、その種類のボーナスと判定します。ファンファーレ以外で反応するなら上げ、反応しないなら下げます。</p>
-  </div>
-
-  <h3>役と払い出し枚数</h3>
-  <div class="row">
-    <button type="button" id="pHana">ドラゴンハナハナ閃光</button>
-    <button type="button" id="addRole">役を追加</button>
-  </div>
-  <div class="rt" id="roles"></div>
-  <p class="hint">ドラゴンハナハナ閃光の通常時はベル9枚・スイカ6枚・チェリー2枚（解析サイト掲載値）。</p>
-</div>
-
-<style>
-#cv{width:100%;height:150px;display:block;background:#0c0e14;border:1px solid var(--line);border-radius:10px;margin:10px 0}
+#cv{width:100%;height:150px;display:block;background:#0a0c12;border:1px solid var(--line);border-radius:10px;margin:10px 0}
 #fres{font-size:14px;font-variant-numeric:tabular-nums}
 #fres div{padding:4px 0;border-bottom:1px solid var(--line)}
 input[type=file]{font-size:15px;width:100%}
-</style>
-<h2>録音ファイルで調整</h2>
-<p class="mute">録音を読み込むと、今の設定と登録音で、払い出しとボーナスがどう判定されるかを確認できます。カウントには加算されません。黄色が払い出し、赤がボーナス中です。</p>
-<input type="file" id="file" accept="audio/*,video/*">
-<p id="fprog" class="mute"></p>
-<canvas id="cv"></canvas>
-<div id="fres"></div>
+#reset{width:100%;border-color:#5a2230;color:#ff8aa0}
 
-<h2>メモ</h2>
-<p class="mute">うまく数えられないときは、マイク開始中に「診断用に録音」を押して打ち、止めたら「録音を保存・共有」で保存してください。下の履歴（＋−や修正ボタンを押した記録）と合わせると、どこでずれたかを調べられます。スマホは下皿のスピーカーにくっつけてください。自分の台の音が大きく入るほど、隣の台と間違えにくくなります。クレジットは41枚以下で打ってください（あふれた分はメダルで出て電子音が鳴りません）。このページをホーム画面に追加すると、アプリとして全画面で使えます（iPhoneはSafariの共有ボタン →「ホーム画面に追加」）。録音や自動判別のアプリを禁止しているホールもあるので、使う前に確認してください。</p>
+#toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="bar1">
+    <button id="go" type="button"><i class="dot" aria-hidden="true"></i><span id="goT">マイク開始</span></button>
+    <div class="games">
+      <label for="games">G数</label>
+      <button type="button" data-g="-1" aria-label="総ゲーム数を1減らす">−</button>
+      <input type="number" id="games" inputmode="numeric" min="0" placeholder="0">
+      <button type="button" data-g="1" aria-label="総ゲーム数を1増やす">＋</button>
+      <span id="gflash" aria-hidden="true">+1G</span>
+    </div>
+    <button type="button" id="undo" disabled aria-label="直前の操作を取り消す">↶<small>戻す</small></button>
+  </div>
+  <div class="kpi">
+    <div><small>BIG</small><b id="sBig">0</b><i id="pBig">—</i></div>
+    <div><small>REG</small><b id="sReg">0</b><i id="pReg">—</i></div>
+    <div><small>合算</small><b id="sSum">0</b><i id="pSum">—</i></div>
+    <div><small id="kBellN">ベル</small><b id="kBell">0</b><i id="pBell">—</i></div>
+  </div>
+  <div id="banner" hidden><b id="bTitle"></b><span id="bSub"></span><button type="button" id="bSuika" hidden>BIG中スイカ +1</button><button type="button" id="bEnd2">ボーナス終了</button><button type="button" id="bCancel">誤検知・通常時に戻す</button></div>
+</header>
+
+<main>
+<section data-panel="count">
+  <p id="micMsg" class="mute"></p>
+  <div class="live">
+    <div id="est" aria-live="polite">–</div>
+    <div>
+      <div class="meter"><div id="bar"></div><div id="thrMark"></div></div>
+      <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span></div>
+    </div>
+  </div>
+  <div class="fix" id="fix" hidden>
+    <p id="fixMsg"></p>
+    <div class="row" id="fixBtns"></div>
+  </div>
+  <div id="board"></div>
+  <p id="bonusRoles"></p>
+  <details class="logbox"><summary>履歴 <span class="mute">自動判定と操作の記録</span></summary><ul id="log"></ul></details>
+  <p class="mute tip">打ち始めにデータカウンターのゲーム数を上の「G数」に入れておくと、レバー音で自動で増えます。役のパネルはどこを押しても+1、右上の−で1減らします。押し間違えたら右上の「戻す」で直前の操作を取り消せます。</p>
+</section>
+
+<section data-panel="bonus" hidden>
+  <h2>ボーナスを記録</h2>
+  <div class="bon">
+    <button type="button" id="tBigP">BIG<br>ピンク7</button>
+    <button type="button" id="tBigW">BIG<br>白7</button>
+    <button type="button" id="tReg">REG</button>
+  </div>
+  <button type="button" id="bEnd">ボーナス終了</button>
+  <h2>内訳</h2>
+  <div id="bonBoard"></div>
+</section>
+
+<section data-panel="hint" hidden>
+  <h2>設定示唆</h2>
+  <div class="hintbox">
+    <div>
+      <h3>BIG中スイカ</h3>
+      <div class="hrow"><span class="v" id="hSuika">0</span><span class="r" id="hSuikaR"></span>
+        <button type="button" data-hs="-1" aria-label="BIG中スイカを1減らす">−</button><button type="button" data-hs="1" aria-label="BIG中スイカを1増やす">＋</button></div>
+    </div>
+    <div>
+      <h3>フェザーランプ（ボーナス終了時）</h3>
+      <div class="cc" id="hFeather"></div>
+    </div>
+    <div>
+      <h3>REG中サイドランプ（スイカ揃い時）</h3>
+      <div class="cc" id="hSide"></div>
+    </div>
+    <p class="mute" style="margin:0">色をタップで+1、下の−で1減らします。</p>
+  </div>
+</section>
+
+<section data-panel="set" hidden>
+  <h2>診断用の録音</h2>
+  <div class="row"><button type="button" id="recBtn" style="flex:1" disabled>診断用に録音</button><span id="recOut" class="row"></span></div>
+  <p class="mute">うまく数えられないときは、マイク開始中に録音して打ち、止めたら「録音を保存・共有」で保存してください。カウント画面の履歴と合わせると、どこでずれたかを調べられます。</p>
+
+  <h2>ファンファーレの登録</h2>
+  <p class="mute">マイク開始中に、ファンファーレが鳴ったら（鳴り終わってからでも10秒以内なら）「今の音で登録」を押します。直前10秒のうち一番大きい3秒を照合用に保存します。ファンファーレだけを録った音声ファイルからも登録できます。</p>
+  <div class="reg" id="slots"></div>
+
+  <h2>判定の設定</h2>
+  <div class="set">
+    <h3>回転数（レバー音）</h3>
+    <div class="chk"><input type="checkbox" id="autoGames"><label for="autoGames">レバー音で総ゲーム数を自動で数える</label></div>
+    <div>
+      <label for="levDb">レバー音とみなす音の跳ね上がり <span id="levDbL"></span></label>
+      <input type="range" id="levDb" min="4" max="25" step="1">
+      <p class="hint">直前0.3秒より急にこれだけ大きくなった瞬間をレバーとみなします（前のゲームから3.9秒以上空いているときだけ）。多く数えるなら上げ、取りこぼすなら下げます。</p>
+    </div>
+    <div class="chk"><input type="checkbox" id="fillGames"><label for="fillGames">取りこぼしを補う（間隔がリールウェイトのちょうど2倍・3倍なら、間に1〜2ゲームあったとみなす）</label></div>
+    <div class="chk"><input type="checkbox" id="gamesInBonus"><label for="gamesInBonus">ボーナス中のゲームも数える（データカウンターがボーナス中も数える店ならオン）</label></div>
+    <div class="chk"><input type="checkbox" id="onePerGame"><label for="onePerGame">払い出しは1ゲーム1回まで・レバー直後の音は払い出しにしない</label></div>
+
+    <h3>払い出し（電子音）</h3>
+    <div>
+      <label for="freq">電子音の高さ <span id="freqL"></span></label>
+      <input type="range" id="freq" min="800" max="4000" step="10">
+      <p class="hint">ドラゴンハナハナ閃光の払い出し音は録音で約1950Hzでした。</p>
+    </div>
+    <div>
+      <label for="thr">目立ち度のしきい値 <span id="thrL"></span></label>
+      <input type="range" id="thr" min="3" max="20" step="0.5">
+      <p class="hint">電子音の高さの音が、周りの高さの音よりこれだけ大きいと「鳴っている」とみなします。</p>
+    </div>
+    <div>
+      <label for="beepDb">自分の台とみなす電子音の大きさ <span id="beepDbL"></span></label>
+      <input type="range" id="beepDb" min="5" max="45" step="1">
+      <p class="hint">電子音の高さの帯域が、周りの騒音（直近30秒の静かなとき）よりこれだけ大きいときだけ数えます。隣の台の払い出しを数えてしまうなら上げ、自分の台の払い出しを取りこぼすなら下げます。録音では自分の台の「ピッ」は騒音より約30dB大きく入っていました。</p>
+    </div>
+    <div>
+      <label for="grp">払い出しの区切り <span id="grpL"></span></label>
+      <input type="range" id="grp" min="60" max="500" step="5">
+      <p class="hint">「ピッ」の途切れがこれより短ければ、同じ払い出しの続きとみなします。払い出しは約80ms間隔で途切れずに鳴るので、短めにしておくと、間隔がばらつくメダル投入やMAXベットの音をつなげずに済みます。</p>
+    </div>
+    <div>
+      <label for="msPer">1枚あたりの鳴っている時間 <span id="msPerL"></span></label>
+      <input type="range" id="msPer" min="6" max="45" step="0.5">
+      <p class="hint">判定を直すボタンを押すたびに自動で調整されます。</p>
+    </div>
+    <div>
+      <label for="minMs">数える最短の長さ <span id="minMsL"></span></label>
+      <input type="range" id="minMs" min="10" max="150" step="5">
+      <p class="hint">これより短いものは騒音として無視します。初期値ではチェリー（2枚）も無視されます。</p>
+    </div>
+    <div class="chk"><input type="checkbox" id="autoSmall"><label for="autoSmall">スイカ・チェリーも自動で数える（オフのときはベルだけを自動で数え、短い音は無視します。スイカ・チェリーはパネルを押して数えてください）</label></div>
+    <div class="chk"><input type="checkbox" id="countInBonus"><label for="countInBonus">ボーナス中も払い出しを数える（BIG中スイカ用。曲の音で誤カウントすることがあります）</label></div>
+
+    <h3>ボーナスの終了</h3>
+    <div class="chk"><input type="checkbox" id="autoEndGames"><label for="autoEndGames">ボーナス中のゲーム数で自動で通常時に戻す（レバー音の自動カウントがオンのとき）</label></div>
+    <div>
+      <label for="bigG">BIGのゲーム数 <span id="bigGL"></span></label>
+      <input type="range" id="bigG" min="5" max="60" step="1">
+    </div>
+    <div>
+      <label for="regG">REGのゲーム数 <span id="regGL"></span></label>
+      <input type="range" id="regG" min="3" max="30" step="1">
+      <p class="hint">初期値は仮の値です。ボーナス終了ボタンで終えると、そのときの実際のゲーム数を覚えて自動で調整します。種類がわからないボーナスはBIGのゲーム数を使います。</p>
+    </div>
+
+    <h3>ボーナスの検知</h3>
+    <div class="chk"><input type="checkbox" id="autoMusic"><label for="autoMusic">ボーナスの曲を検知したら自動で切り替える（店内BGMで誤作動することがあるので初期設定はオフ。ファンファーレの登録とボタンだけでもボーナスは数えられます）</label></div>
+    <div>
+      <label for="musDb">自分の台とみなす音量差 <span id="musDbL"></span></label>
+      <input type="range" id="musDb" min="4" max="30" step="1">
+      <p class="hint">周りの騒音（直近30秒の静かなときの音量）より、これだけ大きい音だけを自分の台の音とみなします。隣の台のボーナス曲に反応するなら上げてください。曲の検知と登録音の照合の両方に効きます。</p>
+    </div>
+    <div>
+      <label for="musStart">曲と判断するまでの時間 <span id="musStartL"></span></label>
+      <input type="range" id="musStart" min="1" max="10" step="0.5">
+    </div>
+    <div>
+      <label for="confirmSec">ボーナス確定とみなす曲の長さ <span id="confirmSecL"></span></label>
+      <input type="range" id="confirmSec" min="5" max="60" step="1">
+      <p class="hint">曲の検知だけで切り替わったときは仮のボーナス中です。曲がこの時間続くか、登録音の一致やボタンで確定します。確定前に曲が止まったら誤検知とみなして、保留中のベルを通常時に戻します。</p>
+    </div>
+    <div class="chk"><input type="checkbox" id="autoEnd"><label for="autoEnd">曲が止まったら自動で通常時に戻す（騒音で判断を誤りやすいので初期設定はオフ。ゲーム数での自動終了を使ってください）</label></div>
+    <div>
+      <label for="musEnd">曲が止まったと判断する時間 <span id="musEndL"></span></label>
+      <input type="range" id="musEnd" min="2" max="15" step="0.5">
+    </div>
+    <div>
+      <label for="bigSec">BIGとREGの境目 <span id="bigSecL"></span></label>
+      <input type="range" id="bigSec" min="20" max="180" step="5">
+      <p class="hint">種類がわからないまま終わったボーナスは、この長さ以上ならBIG（色不明）、未満ならREGにします。実際の長さを見て合わせてください。</p>
+    </div>
+    <div>
+      <label for="tplThr">照合のしきい値 <span id="tplThrL"></span></label>
+      <input type="range" id="tplThr" min="0.3" max="0.95" step="0.01">
+      <p class="hint">登録した音との一致度がこれを超えたら、その種類のボーナスと判定します。ファンファーレ以外で反応するなら上げ、反応しないなら下げます。</p>
+    </div>
+
+    <h3>役と払い出し枚数</h3>
+    <div class="row">
+      <button type="button" id="pHana">ドラゴンハナハナ閃光</button>
+      <button type="button" id="addRole">役を追加</button>
+    </div>
+    <div class="rt" id="roles"></div>
+    <p class="hint">ドラゴンハナハナ閃光の通常時はベル9枚・スイカ6枚・チェリー2枚（解析サイト掲載値）。</p>
+  </div>
+
+  <h2>録音ファイルで調整</h2>
+  <p class="mute">録音を読み込むと、今の設定と登録音で、払い出しとボーナスがどう判定されるかを確認できます。カウントには加算されません。黄色が払い出し、赤がボーナス中です。</p>
+  <input type="file" id="file" accept="audio/*,video/*">
+  <p id="fprog" class="mute"></p>
+  <canvas id="cv"></canvas>
+  <div id="fres"></div>
+
+  <h2>カウントのリセット</h2>
+  <button type="button" id="reset">カウントをリセット</button>
+
+  <h2>使い方のメモ</h2>
+  <p class="mute">スマホは下皿のスピーカーにくっつけてください。自分の台の音が大きく入るほど、隣の台と間違えにくくなります。クレジットは41枚以下で打ってください（あふれた分はメダルで出て電子音が鳴りません）。iPhoneは画面が消えるとマイクが止まるので、自動ロックを「なし」にしてください。このページをホーム画面に追加すると、アプリとして全画面で使えます（iPhoneはSafariの共有ボタン →「ホーム画面に追加」）。録音や自動判別のアプリを禁止しているホールもあるので、使う前に確認してください。</p>
+</section>
 </main>
+
+<div class="ask" id="ask" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<nav id="tabs" aria-label="画面の切り替え">
+  <button type="button" data-tab="count" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>カウント</button>
+  <button type="button" data-tab="bonus" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>ボーナス</button>
+  <button type="button" data-tab="hint" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>示唆</button>
+  <button type="button" data-tab="set" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
+</nav>
 
 <script>
 {
@@ -520,7 +574,8 @@ function onBurst(ms,t,inB,gid,since){
   if(S.cur&&!S.cur.ok){S.cur.pend.push({k,est});log(`推定${est.toFixed(1)}枚 → ${name}（保留：ボーナス確定待ち）`);$('lastv').textContent=name+'（保留）';save();renderAll();return}
   const m=mode();
   if(m==='bonus'&&!S.countInBonus)return;
-  addCount(k,1,m);
+  act(`${name}+1（自動）`,()=>addCount(k,1,m));
+  if(m==='normal')flashTile(k);
   recent.push({t,k,m});if(recent.length>40)recent.shift();
   S.last={ms,est,k,name,m};
   log(`推定${est.toFixed(1)}枚 → ${name}${m==='bonus'?'（ボーナス中）':''}`);
@@ -580,9 +635,8 @@ function cancelBonus(){
 }
 function fixLast(to){
   const L=S.last;if(!L)return;
-  addCount(L.k,-1,L.m);
+  act('直前の修正',()=>{addCount(L.k,-1,L.m);if(to!=='__none')addCount(to,1,L.m)});
   if(to!=='__none'){
-    addCount(to,1,L.m);
     const r=S.roles.find(x=>x.name===to);
     if(r&&+r.n>0)S.msPer=Math.round((S.msPer*0.7+(L.ms/r.n)*0.3)*10)/10;
     log(`直前を${to}に修正`);
@@ -604,11 +658,13 @@ const pr=(g,v)=>g>0&&v>0?'1/'+(g/v).toFixed(1):'—';
 function renderAll(){
   const g=+S.games||0,c=S.counts.normal;
   const items=S.roles.map(r=>({name:r.name,sub:r.n===''?'枚数未設定':r.n+'枚',k:r.name}));
-  items.push({name:'判定外',sub:'',k:'__unk',unk:true});
-  $('board').innerHTML=items.map(it=>{const v=c[it.k]||0;
-    return `<div class="role${it.unk?' unk':''}"><div class="nm">${esc(it.name)}<small>${esc(it.sub)}</small></div>
-    <div class="bt"><button type="button" data-k="${esc(it.k)}" data-d="-1" aria-label="${esc(it.name)}を1減らす">−</button><button type="button" data-k="${esc(it.k)}" data-d="1" aria-label="${esc(it.name)}を1増やす">＋</button></div>
-    <div class="ct">${v}</div>${it.unk?'':`<div class="pr" style="grid-column:1">${pr(g,v)}</div>`}</div>`}).join('');
+  items.push({name:'判定外',sub:'自動判定で役が決まらなかった音',k:'__unk',unk:true});
+  $('board').innerHTML=items.map((it,i)=>{const v=c[it.k]||0;
+    return `<div class="role c${i%4}${it.unk?' unk':''}" data-tile="${esc(it.k)}"><button type="button" class="tap" data-k="${esc(it.k)}" data-d="1" aria-label="${esc(it.name)}を1増やす（今${v}回）">
+    <span class="nm">${esc(it.name)}<small>${esc(it.sub)}</small></span><span class="ct">${v}</span><span class="pr">${it.unk?'':pr(g,v)}</span></button>
+    <button type="button" class="minus" data-k="${esc(it.k)}" data-d="-1" aria-label="${esc(it.name)}を1減らす">−</button></div>`}).join('');
+  const top=S.roles.filter(r=>+r.n>0).reduce((a,r)=>!a||+r.n>+a.n?r:a,null),bv=top?c[top.name]||0:0;
+  $('kBellN').textContent=top?top.name:'—';$('kBell').textContent=bv;$('pBell').textContent=pr(g,bv);
   const cb=S.counts.bonus,bk=Object.keys(cb).filter(k=>cb[k]>0);
   $('bonusRoles').textContent=bk.length?'ボーナス中：'+bk.map(k=>(k==='__unk'?'判定外':k)+' '+cb[k]+'回').join('・'):'';
   const B=S.bon,big=B.bigP+B.bigW+B.big;
@@ -700,7 +756,7 @@ async function start(){
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
   };
   src.connect(proc);proc.connect(ctx.destination);
-  $('go').textContent='停止';$('go').classList.add('on');$('recBtn').disabled=false;
+  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   renderSlots();loop();
 }
@@ -732,7 +788,7 @@ function stop(){
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}
   try{wake&&wake.release()}catch(e){}
-  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('go').textContent='マイク開始';$('go').classList.remove('on');
+  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');
   for(const k of['cv1','lvv','frv','mtv'])$(k).textContent='—';$('bar').style.width='0';renderSlots();
 }
 let lastBanner=0;
@@ -806,40 +862,76 @@ $('file').addEventListener('change',async e=>{
 $('go').addEventListener('click',()=>ctx?stop():start());
 $('recBtn').addEventListener('click',recToggle);
 $('bCancel').addEventListener('click',cancelBonus);
-$('bSuika').addEventListener('click',()=>{S.hint.bigSuika++;log('BIG中スイカ +1');save();renderAll()});
+$('bSuika').addEventListener('click',()=>{act('BIG中スイカ+1',()=>S.hint.bigSuika++);log('BIG中スイカ +1');tap();toast('BIG中スイカ +1');save();renderAll()});
 document.querySelector('.hintbox').addEventListener('click',e=>{
   const s=e.target.closest('[data-hs]'),c=e.target.closest('[data-hc]'),m=e.target.closest('[data-hm]');
-  if(s)S.hint.bigSuika=Math.max(0,S.hint.bigSuika+(+s.dataset.hs));
-  else if(c){const [k,col]=c.dataset.hc.split(':');S.hint[k][col]++}
-  else if(m){const [k,col]=m.dataset.hm.split(':');S.hint[k][col]=Math.max(0,S.hint[k][col]-1)}
+  if(s)act('BIG中スイカ',()=>S.hint.bigSuika=Math.max(0,S.hint.bigSuika+(+s.dataset.hs)));
+  else if(c){const [k,col]=c.dataset.hc.split(':');act('ランプの色',()=>S.hint[k][col]++)}
+  else if(m){const [k,col]=m.dataset.hm.split(':');act('ランプの色',()=>S.hint[k][col]=Math.max(0,S.hint[k][col]-1))}
   else return;
-  save();renderAll();
+  tap();save();renderAll();
 });
 $('ask').addEventListener('click',e=>{
   const b=e.target.closest('[data-ask]');if(!b||!S.ask)return;
   if(b.dataset.ask==='close'){S.ask=null}
   else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
     if(S.ask.feather&&(!S.ask.reg||S.ask.side))S.ask=null}
-  else{const [k,col]=b.dataset.ask.split(':');S.hint[k][col]++;S.ask[k]=true;
+  else{const [k,col]=b.dataset.ask.split(':');act('ランプの色',()=>S.hint[k][col]++);S.ask[k]=true;tap();
     const nm=COLORS.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
     if(S.ask.feather&&(!S.ask.reg||S.ask.side)&&S.ask.games)S.ask=null}
   save();renderAll();
 });
 document.querySelector('.games').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;
-  S.games=String(Math.max(0,(+S.games||0)+(+b.dataset.g)));$('games').value=S.games;save();renderAll()});
-function typeBtn(ty){if(det&&!S.cur)det.setBonus(true,'manual',ty);else setType(ty)}
+  act('ゲーム数',()=>S.games=String(Math.max(0,(+S.games||0)+(+b.dataset.g))));$('games').value=S.games;tap();save();renderAll()});
+function typeBtn(ty){tap();toast(TYPES[ty]);if(det&&!S.cur)det.setBonus(true,'manual',ty);else if(!S.cur)act(TYPES[ty]+'+1',()=>setType(ty));else setType(ty)}
 $('tBigP').addEventListener('click',()=>typeBtn('bigP'));
 $('tBigW').addEventListener('click',()=>typeBtn('bigW'));
 $('tReg').addEventListener('click',()=>typeBtn('reg'));
 function endBonusManual(){if(det&&det.inB)det.setBonus(false,'manual');else if(S.cur)onBonusEnd(null,(Date.now()-S.cur.wall)/1000,'manual')}
 $('bEnd').addEventListener('click',endBonusManual);$('bEnd2').addEventListener('click',endBonusManual);
-$('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(b){addCount(b.dataset.k,+b.dataset.d,'normal');save();renderAll()}});
-$('bonBoard').addEventListener('click',e=>{const b=e.target.closest('button[data-b]');if(b){S.bon[b.dataset.b]=Math.max(0,S.bon[b.dataset.b]+(+b.dataset.d));save();renderAll()}});
+$('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;
+  const k=b.dataset.k,d=+b.dataset.d,nm=k==='__unk'?'判定外':k;
+  if(!act(`${nm}${d>0?'+1':'−1'}`,()=>addCount(k,d,'normal')))return;
+  log(`${nm} ${d>0?'+1':'−1'}（手動）`);tap();save();renderAll();if(d>0)flashTile(k)});
+$('bonBoard').addEventListener('click',e=>{const b=e.target.closest('button[data-b]');if(b){const k=b.dataset.b,d=+b.dataset.d;act(`${TYPES[k]}${d>0?'+1':'−1'}`,()=>S.bon[k]=Math.max(0,S.bon[k]+d));tap();save();renderAll()}});
+/* ===== 戻す（直前の操作を取り消す）：変わった数だけを逆に戻すので、その後の自動カウントは消えない ===== */
+const undoStack=[];
+function flat(){const o={};const w=(p,v)=>{if(v&&typeof v==='object'){for(const k in v)w(p?p+'\u0001'+k:k,v[k])}else o[p]=+v||0};w('counts',S.counts);w('bon',S.bon);w('hint',S.hint);o.games=+S.games||0;return o}
+function act(label,fn){
+  const a=flat();fn();const b=flat(),d={};let any=false;
+  for(const k of new Set([...Object.keys(a),...Object.keys(b)])){const x=(b[k]||0)-(a[k]||0);if(x){d[k]=x;any=true}}
+  if(any){undoStack.push({label,d});if(undoStack.length>60)undoStack.shift();updUndo()}
+  return any;
+}
+function undo(){
+  const u=undoStack.pop();if(!u)return;
+  for(const k in u.d){
+    if(k==='games'){S.games=String(Math.max(0,(+S.games||0)-u.d[k]));$('games').value=S.games;continue}
+    const ps=k.split('\u0001');let o=S;for(let i=0;i<ps.length-1;i++){o[ps[i]]=o[ps[i]]||{};o=o[ps[i]]}
+    const last=ps[ps.length-1];o[last]=Math.max(0,(+o[last]||0)-u.d[k]);
+  }
+  if(S.last)S.last=null;
+  log(`取り消し：${u.label}`);toast(`取り消し：${u.label}`);tap();updUndo();save();renderAll();
+}
+function updUndo(){const b=$('undo'),u=undoStack[undoStack.length-1];b.disabled=!u;b.title=u?`取り消す：${u.label}`:''}
+$('undo').addEventListener('click',undo);
+function tap(){vib(12)}
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),1400)}
+function flashTile(k){for(const el of document.querySelectorAll('#board [data-tile]'))if(el.dataset.tile===k){el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit')}}
+/* ===== タブ ===== */
+function showTab(t,keepScroll){
+  if(!document.querySelector(`[data-panel="${t}"]`))t='count';
+  S.tab=t;for(const p of document.querySelectorAll('[data-panel]'))p.hidden=p.dataset.panel!==t;
+  for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.tab===t);
+  save();if(!keepScroll)window.scrollTo(0,0);
+  if(t==='set'&&fileX)requestAnimationFrame(analyzeFile);
+}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
 $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(b)fixLast(b.dataset.fix)});
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];save();renderAll();b.textContent='カウントをリセット';delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（ボーナス回数も消えます）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
@@ -867,7 +959,7 @@ $('addRole').addEventListener('click',()=>{S.roles.push({name:'',n:''});save();r
 $('pHana').addEventListener('click',()=>{S.roles=structuredClone(HANA);save();renderRoles();renderAll();analyzeFile()});
 const ro=new ResizeObserver(()=>{if(fileX)analyzeFile()});ro.observe($('cv'));
 
-function boot(d){load(d);syncSettings();renderRoles();renderAll()}
+function boot(d){load(d);syncSettings();renderRoles();renderAll();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
 }
