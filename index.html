@@ -226,6 +226,7 @@ input[type=file]{font-size:15px;width:100%}
 <main>
 <section data-panel="count">
   <p id="micMsg" class="mute"></p>
+  <p id="lrnBadge" hidden style="background:#1d2a12;border:1px solid var(--grn);color:var(--grn);border-radius:12px;padding:8px 12px;font-size:14px;margin:0 0 10px">学習モード中：揃った役を毎回パネルで押してください（何も揃わなければ押さない）</p>
   <div class="live">
     <div id="est" aria-live="polite">–</div>
     <div>
@@ -293,6 +294,15 @@ input[type=file]{font-size:15px;width:100%}
   <h2>ファンファーレの登録</h2>
   <p class="mute">マイク開始中に、ファンファーレが鳴ったら（鳴り終わってからでも10秒以内なら）「今の音で登録」を押します。直前10秒のうち一番大きい3秒を照合用に保存します。ファンファーレだけを録った音声ファイルからも登録できます。</p>
   <div class="reg" id="slots"></div>
+
+  <h2>学習モード</h2>
+  <p class="mute">役が揃ったゲームの音を覚えて、似た音のゲームを自動で数えます。学習モードをオンにして、ベル・スイカ・チェリー・リプレイが揃ったら毎回カウント画面のパネルを押してください（ベルをアプリが自動で数えたときは押さなくてOK）。何も揃わなかったゲームは押さないでください。それが「ハズレ」の見本になります。各役3回以上・ハズレ10ゲーム以上で自動判定が始まります。</p>
+  <div class="set">
+    <div class="chk"><input type="checkbox" id="learnMode"><label for="learnMode">学習モード（揃った役を毎回押す）</label></div>
+    <div class="chk"><input type="checkbox" id="lrnAuto"><label for="lrnAuto">学習した音で自動で数える</label></div>
+    <div id="lxStat" class="mute"></div>
+    <button type="button" id="lxClear">学習データを消す</button>
+  </div>
 
   <h2>判定の設定</h2>
   <div class="set">
@@ -436,7 +446,7 @@ const regSum=B=>B.reg+B.regRed+B.regW;
 /* 登録枠の名前と、一致したときに数えるボーナスの種類（レトロ音のBIGは色がわからないので「色不明」で数え、あとからピンク7・白7ボタンで直せる） */
 const SLOTNAME=Object.assign({},TYPES,{bigR:'BIG（レトロ音）',regR:'REG（レトロ音）'}),SLOTTYPE={bigR:'big',regR:'reg'};
 const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
-  autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
+  learnMode:false,lrnAuto:true,lx:{},autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
   hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
@@ -630,6 +640,7 @@ function onBurst(ms,t,inB,gid,since){
   const m=mode();
   if(m==='bonus'&&!S.countInBonus)return;
   act(`${name}+1（自動）`,()=>addCount(k,1,m));
+  if(m==='normal'&&role)lrnLabel(role.name);
   if(m==='normal')flashTile(k);
   recent.push({t,k,m});if(recent.length>40)recent.shift();
   S.last={ms,est,k,name,m};
@@ -693,16 +704,17 @@ function fixLast(to){
   act('直前の修正',()=>{addCount(L.k,-1,L.m);if(to!=='__none')addCount(to,1,L.m)});
   if(to!=='__none'){
     const r=S.roles.find(x=>x.name===to);
-    if(r&&+r.n>0)S.msPer=Math.round((S.msPer*0.7+(L.ms/r.n)*0.3)*10)/10;
+    if(L.lrn)lrnFix(L,to);
+    else if(r&&+r.n>0)S.msPer=Math.round((S.msPer*0.7+(L.ms/r.n)*0.3)*10)/10;
     log(`直前を${to}に修正`);
-  }else log('直前を払い出しではないと修正');
+  }else{log('直前を払い出しではないと修正');if(L.lrn)lrnFix(L,'__none')}
   S.last=null;save();syncSettings();renderAll();
 }
 
 /* ================= 表示 ================= */
 const SET=['bigG','regG','levDb','freq','thr','beepDb','grp','msPer','minMs','musDb','musStart','confirmSec','musEnd','bigSec','tplThr'];
 const UNIT={bigG:' ゲーム',regG:' ゲーム',levDb:' dB',freq:' Hz',thr:' dB',beepDb:' dB',grp:' ms',msPer:' ms',minMs:' ms',musDb:' dB',musStart:' 秒',confirmSec:' 秒',musEnd:' 秒',bigSec:' 秒',tplThr:''};
-const CHK=['autoEndGames','autoGames','fillGames','gamesInBonus','onePerGame','autoSmall','countInBonus','autoMusic','autoEnd'];
+const CHK=['learnMode','lrnAuto','autoEndGames','autoGames','fillGames','gamesInBonus','onePerGame','autoSmall','countInBonus','autoMusic','autoEnd'];
 function syncSettings(){
   for(const k of SET){$(k).value=S[k];$(k+'L').textContent=(k==='msPer'?(+S[k]).toFixed(1):S[k])+UNIT[k]}
   for(const k of CHK)$(k).checked=!!S[k];
@@ -732,7 +744,7 @@ function renderAll(){
   if(L&&L.m==='normal'){$('fix').hidden=false;$('fixMsg').textContent=`直前の払い出し：推定${L.est.toFixed(1)}枚 → ${L.name}。違っていたら正しい役を押してください。`;
     $('fixBtns').innerHTML=S.roles.filter(r=>r.n!=='').map(r=>`<button type="button" data-fix="${esc(r.name)}">${esc(r.name)}だった</button>`).join('')+`<button type="button" data-fix="__none">払い出しじゃない</button>`}
   else $('fix').hidden=true;
-  renderBanner();renderSlots();renderHint();renderCredit();
+  renderBanner();renderSlots();renderHint();renderCredit();renderLearn();
 }
 const COLORS=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
 function chips(kind){
@@ -798,7 +810,7 @@ function onGame(t,n){
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
   save();renderAll();
 }
-const H={game:onGame,burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
+const H={game:(t,n,inB)=>{lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
   match:(ty,t,s,inB)=>{log(`登録音が一致：${SLOTNAME[ty]}（一致度${s.toFixed(2)}）`);ty=SLOTTYPE[ty]||ty;if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
@@ -809,9 +821,10 @@ async function start(){
   const sr=ctx.sampleRate,src=ctx.createMediaStreamSource(stream),proc=ctx.createScriptProcessor(HOP,1,1);
   let ex=makeExtractor(sr);det=makeDetector(sr,H);
   if(S.cur)det.setBonus(true,'resume',null);
-  rawBuf=new Float32Array(Math.round(sr*4));rawPos=0;rawSr=sr;dgBuf=null;
+  rawBuf=new Float32Array(Math.round(sr*4));rawPos=0;rawSr=sr;dgBuf=null;lrnInit(sr);
   proc.onaudioprocess=e=>{
     {const x=e.inputBuffer.getChannelData(0);for(let i=0;i<x.length;i++){rawBuf[rawPos]=x[i];rawPos=(rawPos+1)%rawBuf.length}
+     lrnFeed(x);
      if(dgBuf){const n=Math.min(x.length,dgBuf.length-dgPos);dgBuf.set(x.subarray(0,n),dgPos);dgPos+=n;if(dgPos>=dgBuf.length)dgFinish()}}
     if(ex.freq!==S.freq)ex=makeExtractor(sr);
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
@@ -957,7 +970,7 @@ $('bEnd').addEventListener('click',endBonusManual);$('bEnd2').addEventListener('
 $('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;
   const k=b.dataset.k,d=+b.dataset.d,nm=k==='__unk'?'判定外':k;
   if(!act(`${nm}${d>0?'+1':'−1'}`,()=>addCount(k,d,'normal')))return;
-  log(`${nm} ${d>0?'+1':'−1'}（手動）`);tap();save();renderAll();if(d>0)flashTile(k)});
+  log(`${nm} ${d>0?'+1':'−1'}（手動）`);if(d>0&&k!=='__unk')lrnLabel(k);tap();save();renderAll();if(d>0)flashTile(k)});
 $('bonBoard').addEventListener('click',e=>{const b=e.target.closest('button[data-b]');if(b){const k=b.dataset.b,d=+b.dataset.d;act(`${TYPES[k]}${d>0?'+1':'−1'}`,()=>S.bon[k]=Math.max(0,S.bon[k]+d));tap();save();renderAll()}});
 /* ===== 戻す（直前の操作を取り消す）：変わった数だけを逆に戻すので、その後の自動カウントは消えない ===== */
 const undoStack=[];
@@ -1188,6 +1201,52 @@ $('dgOut').addEventListener('click',e=>{if(!e.target.closest('#dgApply')||!dgRes
   if(r.lev&&r.lev.ev.length>=3){ch.push(`レバー${S.levDb}→${r.lev.T}dB`);S.levDb=r.lev.T}
   if(r.beep&&r.beep.rel!=null&&r.beep.sure){ch.push(`高さ${S.freq}→${r.beep.f}Hz`,`大きさ${S.beepDb}→${r.beep.sug}dB`);S.freq=r.beep.f;S.beepDb=r.beep.sug}
   log('診断の設定を反映：'+ch.join('・'));save();syncSettings();renderAll();toast('設定を反映しました');$('dgProg').textContent='反映しました：'+ch.join('・');clearTimeout(aT);aT=setTimeout(analyzeFile,300)});
+/* ===== 学習モード：ゲームごと（レバーからレバーまで）の音の特徴を覚え、似たゲームを数える =====
+   特徴＝40帯域（300〜8000Hz）それぞれの「周りの帯域より飛び抜けた度合い」の最大値。毎ゲーム鳴るリール停止音などはハズレの見本と同じになるので打ち消される */
+const LB=40;let lrn=null;
+function lrnInit(sr){const bw=sr/N,bins=[];for(let b=0;b<LB;b++){const a=300*Math.pow(8000/300,b/LB),c=300*Math.pow(8000/300,(b+1)/LB),lo=Math.max(1,Math.floor(a/bw));bins.push([lo,Math.max(lo,Math.floor(c/bw))])}
+  lrn={sr,bins,buf:new Float32Array(N),pos:0,re:new Float32Array(N),im:new Float32Array(N),p1:null,p2:null,max:new Float32Array(LB).fill(-99),t:0,start:0,gid:0,label:{},pend:null}}
+function lrnFeed(x){if(!lrn)return;for(let i=0;i<x.length;i++){lrn.buf[lrn.pos++]=x[i];if(lrn.pos===N){lrnFrame();lrn.pos=0}}}
+function lrnFrame(){const L=lrn,re=L.re,im=L.im;for(let i=0;i<N;i++){re[i]=L.buf[i]*HANN[i];im[i]=0}fft(re,im);
+  const v=new Float32Array(LB);for(let b=0;b<LB;b++){const [lo,hi]=L.bins[b];let s=0;for(let k=lo;k<=hi;k++)s+=re[k]*re[k]+im[k]*im[k];v[b]=10*Math.log10(s/(hi-lo+1)+1e-12)}
+  const med=Float32Array.from(v).sort()[LB>>1];for(let b=0;b<LB;b++)v[b]-=med;
+  if(L.p1&&L.p2)for(let b=0;b<LB;b++){const a=(v[b]+L.p1[b]+L.p2[b])/3;if(a>L.max[b])L.max[b]=a}
+  L.p2=L.p1;L.p1=v;L.t+=N/L.sr*1000}
+function lrnLever(){const L=lrn;if(!L)return;
+  if(L.t-L.start>=2500&&!S.cur){const g={gid:L.gid,v:Array.from(L.max,x=>Math.round(x*10)/10),lab:L.label[L.gid]||null};
+    if(g.lab)lxAdd(g.lab,g.v);else{L.pend=g;setTimeout(()=>{if(g.lab||S.cur)return;if(S.learnMode)lxAdd('__none',g.v);else lrnPredict(g)},1300)}}
+  L.gid++;L.max.fill(-99);L.start=L.t;L.label={};}
+function lrnLabel(role){const L=lrn;if(!L||S.cur)return;
+  if(L.t-L.start<1200&&L.pend&&!L.pend.lab){L.pend.lab=role;lxAdd(role,L.pend.v)}else L.label[L.gid]=role}
+function lxAdd(role,v){const X=S.lx[role]||(S.lx[role]=[]);X.push(v);const cap=role==='__none'?100:40;if(X.length>cap)X.splice(0,X.length-cap);save();renderLearn()}
+function lrnFix(L,to){if(!L.v)return;const j=JSON.stringify(L.v),X=S.lx[L.k];if(X){const i=X.findIndex(v=>JSON.stringify(v)===j);if(i>=0)X.splice(i,1)}lxAdd(to,L.v);log(`学習の見本を${to==='__none'?'ハズレ':to}として覚え直した`)}
+function lrnModel(){const H0=S.lx.__none||[];if(H0.length<10)return null;
+  const mu=new Float32Array(LB),sd=new Float32Array(LB);for(const v of H0)for(let b=0;b<LB;b++)mu[b]+=v[b]/H0.length;
+  for(const v of H0)for(let b=0;b<LB;b++)sd[b]+=(v[b]-mu[b])**2/H0.length;for(let b=0;b<LB;b++)sd[b]=Math.max(1.5,Math.sqrt(sd[b]));
+  const ex=[];for(const k in S.lx)for(const v of S.lx[k])ex.push({k,z:v.map((x,b)=>(x-mu[b])/sd[b])});return{mu,sd,ex}}
+function lrnPredict(g){
+  if(!S.lrnAuto)return;const M=lrnModel();if(!M)return;
+  const z=g.v.map((x,b)=>(x-M.mu[b])/M.sd[b]);
+  const ds=M.ex.map(e=>{let d=0;for(let b=0;b<LB;b++)d+=(z[b]-e.z[b])**2;return{k:e.k,d:Math.sqrt(d/LB)}}).sort((a,b)=>a.d-b.d).slice(0,5);
+  const vote={};let tot=0;for(const e of ds){const w=1/(e.d+0.2);vote[e.k]=(vote[e.k]||0)+w;tot+=w}
+  let best=null;for(const k in vote)if(!best||vote[k]>vote[best])best=k;
+  const share=vote[best]/tot;
+  if(best==='__none'||share<0.6||(S.lx[best]||[]).length<3)return;
+  const name=best;
+  act(`${name}+1（学習）`,()=>addCount(name,1,'normal'));
+  S.last={ms:0,est:0,k:name,name,m:'normal',lrn:true,v:g.v};
+  log(`学習した音から判定 → ${name}（確かさ${Math.round(share*100)}%）`);$('lastv').textContent=name+'（学習）';
+  flashTile(name);save();renderAll();
+}
+function renderLearn(){
+  $('lrnBadge').hidden=!S.learnMode;
+  const X=S.lx,names=S.roles.map(r=>r.name),h=(X.__none||[]).length;
+  const parts=names.map(n=>`${n} ${(X[n]||[]).length}`).concat(`ハズレ ${h}`);
+  const ready=h>=10&&names.some(n=>(X[n]||[]).length>=3);
+  $('lxStat').textContent=`見本の数：${parts.join('・')}。${ready?'自動判定できる状態です（3回以上覚えた役）。':'まだ見本が足りません（各役3回以上・ハズレ10ゲーム以上）。'}`;
+}
+$('learnMode').addEventListener('change',()=>{renderLearn();toast(S.learnMode?'学習モードをオンにしました':'学習モードをオフにしました')});
+$('lxClear').addEventListener('click',()=>{const b=$('lxClear');if(b.dataset.c){S.lx={};save();renderLearn();b.textContent='学習データを消す';delete b.dataset.c;toast('学習データを消しました')}else{b.dataset.c=1;b.textContent='もう一度押すと消えます';setTimeout(()=>{b.textContent='学習データを消す';delete b.dataset.c},3000)}});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
