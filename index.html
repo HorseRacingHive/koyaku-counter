@@ -168,6 +168,13 @@ html.flip #tabs #flipBtn{color:var(--yel)}
 input[type=file]{font-size:15px;width:100%}
 #reset{width:100%;border-color:#5a2230;color:#ff8aa0}
 
+#dark{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#3a2a2e;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#dark .dg{font-size:44px;font-weight:900;color:#4a2a30}
+#dark .ds{font-size:18px;font-weight:700;color:#3f2a2e}
+#dark .dh{font-size:13px;color:#2e2326;text-align:center;line-height:1.7}
+#dark .dm{width:10px;height:10px;border-radius:50%;background:#5a1a26}
+#dark .dm.off{background:#555}
+#darkBtn{width:100%;min-height:48px;margin:0 0 10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + var(--sab));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -207,6 +214,7 @@ input[type=file]{font-size:15px;width:100%}
       <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span></div>
     </div>
   </div>
+  <button type="button" id="darkBtn" disabled>画面を真っ暗にする（マイクは聞き取ったまま）</button>
   <div class="fix" id="fix" hidden>
     <p id="fixMsg"></p>
     <div class="row" id="fixBtns"></div>
@@ -376,6 +384,7 @@ input[type=file]{font-size:15px;width:100%}
 
 <div class="ask" id="ask" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="dark" hidden><i class="dm" id="dMic"></i><div class="dg" id="dG">0G</div><div class="ds" id="dS"></div><div class="dh">マイクは聞き取ったままです<br>画面を2回タップで戻ります</div></div>
 <nav id="tabs" aria-label="画面の切り替え">
   <button type="button" data-tab="count" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>カウント</button>
   <button type="button" data-tab="bonus" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>ボーナス</button>
@@ -766,8 +775,10 @@ async function start(){
     const o=ex.hop(e.inputBuffer.getChannelData(0));lastC=o.c;det.feed(o);
   };
   src.connect(proc);proc.connect(ctx.destination);
-  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;
-  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
+  if(ctx.state!=='running'){$('micMsg').textContent='マイクが一時停止中です。画面のどこかを触ると再開します。';const c=ctx;document.addEventListener('pointerdown',()=>{c.resume().then(()=>{$('micMsg').textContent=''}).catch(()=>{})},{once:true,capture:true})}
+  $('goT').textContent='聞き取り中';$('go').classList.add('on');$('recBtn').disabled=false;$('darkBtn').disabled=false;
+  await keepAwake();
   renderSlots();loop();
 }
 let rec=null,chunks=[],recT0=0;
@@ -798,7 +809,7 @@ function stop(){
   try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
   try{ctx&&ctx.close()}catch(e){}
   try{wake&&wake.release()}catch(e){}
-  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');
+  ctx=stream=wake=det=null;$('recBtn').disabled=true;$('goT').textContent='マイク開始';$('go').classList.remove('on');$('darkBtn').disabled=true;
   for(const k of['cv1','lvv','frv','mtv'])$(k).textContent='—';$('bar').style.width='0';renderSlots();
 }
 let lastBanner=0;
@@ -971,6 +982,29 @@ const ro=new ResizeObserver(()=>{if(fileX)analyzeFile()});ro.observe($('cv'));
 
 function applyFlip(){document.documentElement.classList.toggle('flip',!!S.flip);$('flipBtn').setAttribute('aria-pressed',!!S.flip)}
 $('flipBtn').addEventListener('click',()=>{S.flip=!S.flip;save();applyFlip();tap();toast(S.flip?'画面を反転しました':'反転を戻しました')});
+/* ===== 画面を真っ暗に：iPhoneは画面を消したり裏に回すとWebアプリのマイクが止まるので、画面は点けたまま黒くする ===== */
+async function keepAwake(){try{if(navigator.wakeLock&&(!wake||wake.released))wake=await navigator.wakeLock.request('screen')}catch(e){}}
+function renderDark(){if($('dark').hidden)return;const B=S.bon,big=B.bigP+B.bigW+B.big;
+  $('dG').textContent=(+S.games||0)+'G';$('dS').textContent=`BIG ${big}　REG ${B.reg}　${$('kBellN').textContent} ${$('kBell').textContent}`;$('dMic').classList.toggle('off',!ctx||ctx.state!=='running')}
+$('darkBtn').addEventListener('click',()=>{$('dark').hidden=false;renderDark();keepAwake()});
+let darkTap=0;
+$('dark').addEventListener('click',()=>{const n=Date.now();if(n-darkTap<450){$('dark').hidden=true;darkTap=0}else darkTap=n});
+setInterval(renderDark,1000);
+/* 裏から戻ったとき：画面ロックの再取得と、止まったマイクのつなぎ直し */
+let hiddenAt=0;
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){hiddenAt=Date.now();return}
+  await keepAwake();
+  if(!ctx)return;
+  const tr=stream&&stream.getAudioTracks()[0],dead=!tr||tr.readyState==='ended'||tr.muted||ctx.state==='closed';
+  if(!dead&&ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
+  if(dead||ctx.state!=='running'){
+    const sec=hiddenAt?Math.round((Date.now()-hiddenAt)/1000):0;
+    stop();await start();
+    log(`画面が消えていた・裏に回っていた間（約${sec}秒）はマイクが止まっていたので、つなぎ直しました`);
+    toast('マイクをつなぎ直しました');save();renderAll();
+  }
+});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
