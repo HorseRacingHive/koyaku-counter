@@ -1163,6 +1163,17 @@ function diagnose(data,sr,marks){
     const mBase=pct(mb,0.2);
     for(const e of beep.list){let m=-200;for(let h=e.s;h<=e.e;h++){fr.set(data.subarray(h*hp,h*hp+N));m=Math.max(m,ana(fr).m)}lv.push(m-mBase)}
     beep.rel=pct(lv,0.5);beep.n=new Set(beep.list.map(e=>Math.round(e.t/1500))).size;
+    /* 実際に数える側（目立ち度のしきい値・1枚あたりの時間）を、見つけたベルの音で試して合わせる。どのベルも1回の払い出しとしてまとまる、いちばん高いしきい値を選ぶ */
+    if(marks&&marks.length){
+      const top=S.roles.filter(r=>+r.n>0).reduce((a,r)=>!a||+r.n>+a.n?r:a,null),topN=top?+top.n:9;
+      const cs=beep.list.map(e=>{const a=[];for(let h=Math.max(0,e.s-30);h<=Math.min(nh-1,e.e+30);h++){fr.set(data.subarray(h*hp,h*hp+N));a.push(ana(fr).c)}return a});
+      for(let th=16;th>=4;th-=0.5){
+        const ok=[];for(const a of cs){const bs=[];let on=false,last=-1e9,act=0;
+          for(let i=0;i<=a.length;i++){const t=i*hopMs;if(i<a.length&&a[i]>=th){if(!on){on=true;act=0}last=t;act++}else if(on&&(i===a.length||t-last>S.grp)){on=false;if(act*hopMs>=Math.min(S.minMs,40))bs.push(act*hopMs)}}
+          if(bs.length===1)ok.push(bs[0])}
+        if(ok.length===cs.length){beep.thr=th;beep.msPer=Math.round(pct(ok,0.5)/topN*10)/10;beep.minMs=Math.max(10,Math.min(S.minMs,Math.round(pct(ok,0)*0.5/5)*5));break}
+      }
+    }
   }
   /* メダルが下皿に落ちる音：高い音域のジャラジャラが0.8秒以上 */
   /* 手でメダルを触る音とは区別できないので、ベルのボタンを押した直前にあったものだけを数える */
@@ -1180,7 +1191,7 @@ function dgRender(r,src){
         :it('ng','×','レバー音：うまく拾えませんでした','もう少し長く打つか、スマホを台に近づけてください。');
   const B=r.beep;
   if(B&&B.rel!=null&&B.sure){const sug=Math.max(8,Math.min(32,Math.round(B.rel-10)));B.sug=sug;
-    h+=it(B.rel>=20?'ok':'wa',B.rel>=20?'✓':'△',`払い出しの電子音：約${B.f}Hz（ベル${B.cov}/${r.marks}回で確認）`,`騒音より+${B.rel.toFixed(0)}dB。${B.rel>=20?'十分な大きさです。':'小さめです。スマホの下端（マイク）をスピーカーの穴にもっと近づけてください。'}高さを${B.f}Hz、自分の台とみなす大きさを${sug}dBに合わせます。`)}
+    h+=it(B.rel>=20?'ok':'wa',B.rel>=20?'✓':'△',`払い出しの電子音：約${B.f}Hz（ベル${B.cov}/${r.marks}回で確認）`,`騒音より+${B.rel.toFixed(0)}dB。${B.rel>=20?'十分な大きさです。':'小さめです。スマホの下端（マイク）をスピーカーの穴にもっと近づけてください。'}高さを${B.f}Hz、自分の台とみなす大きさを${sug}dB${B.thr!=null?`、目立ち度のしきい値を${B.thr}dB、1枚あたり${B.msPer}ms`:''}に合わせます。`)}
   else if(B&&B.rel!=null)h+=it('wa','？',`払い出しの電子音の候補：約${B.f}Hz・${B.n}回`,'ベルのときにボタンを押していないので、払い出しの音かどうか確かめられません。高さは変えません。マイクで診断し、ベルが揃ったら黄色いボタンを押すと確実に測れます。');
   else h+=it('ng','×','払い出しの電子音：見つかりませんでした',r.clat?'代わりにメダルが下皿に落ちる音がありました。':'診断中にベルなどの払い出しがなかったか、電子音が小さすぎます。ベルが来るまで打ってからもう一度試してください。');
   if(r.clat)h+=it(B&&B.sure?'wa':'ng','!',`ベル${r.clat}回で電子音がなく、メダルの音がしました`,'クレジットが50枚を超えて、払い出しがメダルで出ている可能性が高いです。精算して41枚以下にしてください。');
@@ -1201,7 +1212,7 @@ $('dgMic').addEventListener('click',()=>{
 $('dgFile').addEventListener('click',()=>{if(fileRaw)dgRun(fileRaw.data,fileRaw.sr,'録音ファイル')});
 $('dgOut').addEventListener('click',e=>{if(!e.target.closest('#dgApply')||!dgRes)return;const r=dgRes,ch=[];
   if(r.lev&&r.lev.ev.length>=3){ch.push(`レバー${S.levDb}→${r.lev.T}dB`);S.levDb=r.lev.T}
-  if(r.beep&&r.beep.rel!=null&&r.beep.sure){ch.push(`高さ${S.freq}→${r.beep.f}Hz`,`大きさ${S.beepDb}→${r.beep.sug}dB`);S.freq=r.beep.f;S.beepDb=r.beep.sug}
+  if(r.beep&&r.beep.rel!=null&&r.beep.sure){ch.push(`高さ${S.freq}→${r.beep.f}Hz`,`大きさ${S.beepDb}→${r.beep.sug}dB`);S.freq=r.beep.f;S.beepDb=r.beep.sug;if(r.beep.thr!=null){ch.push(`目立ち度${S.thr}→${r.beep.thr}dB`,`1枚${S.msPer}→${r.beep.msPer}ms`);S.thr=r.beep.thr;S.msPer=Math.max(6,Math.min(45,r.beep.msPer));S.minMs=r.beep.minMs}}
   log('診断の設定を反映：'+ch.join('・'));save();syncSettings();renderAll();toast('設定を反映しました');$('dgProg').textContent='反映しました：'+ch.join('・');clearTimeout(aT);aT=setTimeout(analyzeFile,300)});
 /* ===== 学習モード：ゲームごと（レバーからレバーまで）の音の特徴を覚え、似たゲームを数える =====
    特徴＝40帯域（300〜8000Hz）それぞれの「周りの帯域より飛び抜けた度合い」の最大値。毎ゲーム鳴るリール停止音などはハズレの見本と同じになるので打ち消される */
