@@ -177,6 +177,16 @@ input[type=file]{font-size:15px;width:100%}
 #dark .dm{width:10px;height:10px;border-radius:50%;background:#5a1a26}
 #dark .dm.off{background:#555}
 #darkBtn{width:100%;min-height:48px;margin:0 0 10px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+#cred{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin:0 0 10px}
+#cred .cl{flex:none;font-size:12px;color:var(--mute);line-height:1.2}
+#cred input{width:72px;flex:none;text-align:center;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;padding:0 4px}
+#cred button{flex:1 1 auto;padding:0 8px;font-size:14px;white-space:nowrap}
+#cred .cw{display:none}
+#cred.warn{background:#3a2c05;border-color:var(--yel);flex-wrap:wrap}
+#cred.warn .cw{display:block;flex-basis:100%;color:var(--yel);font-weight:900;font-size:15px}
+#cred.warn input{color:var(--yel)}
+#dark.warn .ds,#dark.warn .dc{color:var(--yel)}
+#dark .dc{font-size:16px;font-weight:700;color:#3f2a2e}
 #toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + var(--sab));transform:translate(-50%,20px);z-index:12;background:#f3f1ec;color:#111;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:nowrap}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -216,7 +226,8 @@ input[type=file]{font-size:15px;width:100%}
       <div class="stat"><span>目立ち度 <b id="cv1">—</b></span><span>直前 <b id="lastv">—</b></span><span>台の音 <b id="lvv">—</b></span><span>曲らしさ <b id="frv">—</b></span><span>照合 <b id="mtv">—</b></span><span>高さ <b id="hzv">—</b></span></div>
     </div>
   </div>
-  <button type="button" id="darkBtn" disabled>画面を真っ暗にする（マイクは聞き取ったまま）</button>
+  <div id="cred"><div class="cw" id="crW">クレジットが41枚を超えそうです。精算してください</div><label class="cl" for="crIn">クレジット<br>（推定）</label><input type="number" id="crIn" inputmode="numeric" min="0" max="50" placeholder="枚数"><button type="button" id="crZero">精算した</button><button type="button" id="crAdd">15枚入れた</button></div>
+  <button type="button" id="darkBtn" disabled>画面を真っ暗にする（マイクはそのまま）</button>
   <div class="fix" id="fix" hidden>
     <p id="fixMsg"></p>
     <div class="row" id="fixBtns"></div>
@@ -389,7 +400,7 @@ input[type=file]{font-size:15px;width:100%}
 
 <div class="ask" id="ask" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="dark" hidden><i class="dm" id="dMic"></i><div class="dg" id="dG">0G</div><div class="ds" id="dS"></div><div class="dh">マイクは聞き取ったままです<br>画面を2回タップで戻ります</div></div>
+<div id="dark" hidden><i class="dm" id="dMic"></i><div class="dg" id="dG">0G</div><div class="ds" id="dS"></div><div class="dc" id="dC"></div><div class="dh">マイクは聞き取ったままです<br>画面を2回タップで戻ります</div></div>
 <nav id="tabs" aria-label="画面の切り替え">
   <button type="button" data-tab="count" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>カウント</button>
   <button type="button" data-tab="bonus" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>ボーナス</button>
@@ -583,7 +594,8 @@ function makeDetector(sr,H){
 
 /* ================= アプリ状態 ================= */
 const mode=()=>S.cur&&S.cur.ok?'bonus':'normal';
-function addCount(k,d,m){const c=S.counts[m];c[k]=Math.max(0,(c[k]||0)+d)}
+function addCount(k,d,m){const c=S.counts[m],b=c[k]||0;c[k]=Math.max(0,b+d);
+  if(m==='normal'&&!S.cur&&S.credit!=null){const r=S.roles.find(x=>x.name===k);if(r&&+r.n>0)S.credit=Math.max(0,Math.min(50,S.credit+(c[k]-b)*r.n))}}
 function log(text){S.log.push({t:new Date().toLocaleTimeString('ja-JP'),text});if(S.log.length>300)S.log.splice(0,S.log.length-300)}
 let recent=[];
 function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
@@ -651,7 +663,7 @@ function onBonusEnd(t,sec,why){
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
   log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・ゲーム数で自動終了':''}）`);
-  S.ask={reg:isReg(ty)};
+  S.ask={reg:isReg(ty)};S.credit=null;
   S.cur=null;vib(60);save();renderAll();
 }
 function cancelBonus(){
@@ -705,7 +717,7 @@ function renderAll(){
   if(L&&L.m==='normal'){$('fix').hidden=false;$('fixMsg').textContent=`直前の払い出し：推定${L.est.toFixed(1)}枚 → ${L.name}。違っていたら正しい役を押してください。`;
     $('fixBtns').innerHTML=S.roles.filter(r=>r.n!=='').map(r=>`<button type="button" data-fix="${esc(r.name)}">${esc(r.name)}だった</button>`).join('')+`<button type="button" data-fix="__none">払い出しじゃない</button>`}
   else $('fix').hidden=true;
-  renderBanner();renderSlots();renderHint();
+  renderBanner();renderSlots();renderHint();renderCredit();
 }
 const COLORS=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
 function chips(kind){
@@ -723,6 +735,7 @@ function renderHint(){
   $('ask').hidden=false;
   const row=(kind,q)=>`<p>${q}</p><div class="colors">${COLORS.map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
   $('ask').innerHTML=`<p style="color:var(--yel)">クレジットが41枚を超えていたら、精算ボタンで一度メダルを出してから打ち直してください（50枚を超えると払い出しが電子音で鳴らず、ベルを数えられません）。</p>`+(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
+    (A.credit?'':`<p>今のクレジット（精算したら0）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askC" inputmode="numeric" min="0" max="50" placeholder="枚数" style="flex:1"><button type="button" data-ask="credit">合わせる</button></div>`)+
     (A.games?'':`<p>データカウンターの総ゲーム数（ずれていたら合わせる）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askG" inputmode="numeric" min="0" value="${esc(S.games)}" style="flex:1"><button type="button" data-ask="games">合わせる</button></div>`)+
     `<button type="button" data-ask="close">閉じる</button>`;
 }
@@ -765,6 +778,7 @@ function onGame(t,n){
     }else if(!S.gamesInBonus){save();renderBanner();return}
   }
   S.games=String((+S.games||0)+n);
+  if(!S.cur&&S.credit!=null)S.credit=Math.max(0,S.credit-BET*n);
   if(document.activeElement!==$('games'))$('games').value=S.games;
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
   save();renderAll();
@@ -907,11 +921,12 @@ document.querySelector('.hintbox').addEventListener('click',e=>{
 $('ask').addEventListener('click',e=>{
   const b=e.target.closest('[data-ask]');if(!b||!S.ask)return;
   if(b.dataset.ask==='close'){S.ask=null}
+  else if(b.dataset.ask==='credit'){const v=$('askC').value;if(v!==''){setCredit(+v)}S.ask.credit=true;if(askDone())S.ask=null}
   else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
-    if(S.ask.feather&&(!S.ask.reg||S.ask.side))S.ask=null}
+    if(askDone())S.ask=null}
   else{const [k,col]=b.dataset.ask.split(':');act('ランプの色',()=>S.hint[k][col]++);S.ask[k]=true;tap();
     const nm=COLORS.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
-    if(S.ask.feather&&(!S.ask.reg||S.ask.side)&&S.ask.games)S.ask=null}
+    if(askDone())S.ask=null}
   save();renderAll();
 });
 document.querySelector('.games').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;
@@ -930,7 +945,7 @@ $('board').addEventListener('click',e=>{const b=e.target.closest('button[data-k]
 $('bonBoard').addEventListener('click',e=>{const b=e.target.closest('button[data-b]');if(b){const k=b.dataset.b,d=+b.dataset.d;act(`${TYPES[k]}${d>0?'+1':'−1'}`,()=>S.bon[k]=Math.max(0,S.bon[k]+d));tap();save();renderAll()}});
 /* ===== 戻す（直前の操作を取り消す）：変わった数だけを逆に戻すので、その後の自動カウントは消えない ===== */
 const undoStack=[];
-function flat(){const o={};const w=(p,v)=>{if(v&&typeof v==='object'){for(const k in v)w(p?p+'\u0001'+k:k,v[k])}else o[p]=+v||0};w('counts',S.counts);w('bon',S.bon);w('hint',S.hint);o.games=+S.games||0;return o}
+function flat(){const o={};const w=(p,v)=>{if(v&&typeof v==='object'){for(const k in v)w(p?p+'\u0001'+k:k,v[k])}else o[p]=+v||0};w('counts',S.counts);w('bon',S.bon);w('hint',S.hint);o.games=+S.games||0;if(S.credit!=null)o.credit=S.credit;return o}
 function act(label,fn){
   const a=flat();fn();const b=flat(),d={};let any=false;
   for(const k of new Set([...Object.keys(a),...Object.keys(b)])){const x=(b[k]||0)-(a[k]||0);if(x){d[k]=x;any=true}}
@@ -940,6 +955,7 @@ function act(label,fn){
 function undo(){
   const u=undoStack.pop();if(!u)return;
   for(const k in u.d){
+    if(k==='credit'){if(S.credit!=null)S.credit=Math.max(0,S.credit-u.d[k]);continue}
     if(k==='games'){S.games=String(Math.max(0,(+S.games||0)-u.d[k]));$('games').value=S.games;continue}
     const ps=k.split('\u0001');let o=S;for(let i=0;i<ps.length-1;i++){o[ps[i]]=o[ps[i]]||{};o=o[ps[i]]}
     const last=ps[ps.length-1];o[last]=Math.max(0,(+o[last]||0)-u.d[k]);
@@ -998,7 +1014,7 @@ $('flipBtn').addEventListener('click',()=>{S.flip=!S.flip;save();applyFlip();tap
 /* ===== 画面を真っ暗に：iPhoneは画面を消したり裏に回すとWebアプリのマイクが止まるので、画面は点けたまま黒くする ===== */
 async function keepAwake(){try{if(navigator.wakeLock&&(!wake||wake.released))wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function renderDark(){if($('dark').hidden)return;const B=S.bon,big=B.bigP+B.bigW+B.big;
-  $('dG').textContent=(+S.games||0)+'G';$('dS').textContent=`BIG ${big}　REG ${regSum(B)}　${$('kBellN').textContent} ${$('kBell').textContent}`;$('dMic').classList.toggle('off',!ctx||ctx.state!=='running')}
+  $('dG').textContent=(+S.games||0)+'G';$('dS').textContent=`BIG ${big}　REG ${regSum(B)}　${$('kBellN').textContent} ${$('kBell').textContent}`;$('dC').textContent=S.credit==null?'':`クレジット 約${Math.round(S.credit)}枚${S.credit>41?' 精算して':''}`;$('dark').classList.toggle('warn',S.credit!=null&&S.credit>41);$('dMic').classList.toggle('off',!ctx||ctx.state!=='running')}
 $('darkBtn').addEventListener('click',()=>{$('dark').hidden=false;renderDark();keepAwake()});
 let darkTap=0;
 $('dark').addEventListener('click',()=>{const n=Date.now();if(n-darkTap<450){$('dark').hidden=true;darkTap=0}else darkTap=n});
@@ -1046,6 +1062,21 @@ function applyPitch(r,src){
 $('pitchMic').addEventListener('click',()=>{if(!rawBuf)return;const d=new Float32Array(rawBuf.length);d.set(rawBuf.subarray(rawPos));d.set(rawBuf.subarray(0,rawPos),rawBuf.length-rawPos);applyPitch(measurePitch(d,rawSr),'マイク')});
 $('pitchDef').addEventListener('click',()=>{const old=S.freq;S.freq=1950;save();syncSettings();log(`電子音の高さを${old}→1950Hzに戻した`);toast('電子音の高さ 1950Hz');$('pitchOut').textContent='初期値の1950Hzに戻しました。'});
 $('pitchFile').addEventListener('click',()=>{if(fileRaw)applyPitch(measurePitch(fileRaw.data,fileRaw.sr),'録音ファイル')});
+/* ===== クレジットの見張り：50枚を超えると払い出しがメダルで出て電子音が鳴らないので、41枚を超えそうなら知らせる =====
+   レバー1回ごとに約2.6枚引く（3枚掛けだが、リプレイ約1/7.3では減らないぶんを差し引いた平均。多めに見積もって早めに知らせる側） */
+const BET=2.6;let credWarned=false;
+function askDone(){const A=S.ask;return A&&A.feather&&(!A.reg||A.side)&&A.games&&A.credit}
+function setCredit(v){const old=S.credit;S.credit=Math.max(0,Math.min(50,v));log(`クレジットを${old==null?'未入力':Math.round(old)}→${S.credit}枚に合わせた`);save();renderAll()}
+function renderCredit(){
+  const c=S.credit,w=c!=null&&c>41&&!S.cur;
+  if(document.activeElement!==$('crIn'))$('crIn').value=c==null?'':Math.round(c);
+  $('cred').classList.toggle('warn',w);
+  if(w&&!credWarned){credWarned=true;vib([300,120,300,120,300]);toast(`クレジット約${Math.round(c)}枚：精算してください`)}
+  if(!w)credWarned=false;
+}
+$('crIn').addEventListener('change',e=>{const v=e.target.value;if(v==='')return;act('クレジット',()=>setCredit(+v))});
+$('crZero').addEventListener('click',()=>{act('精算',()=>setCredit(0));tap();toast('クレジット 0枚')});
+$('crAdd').addEventListener('click',()=>{act('15枚入れた',()=>setCredit((S.credit||0)+15));tap();toast(`クレジット 約${Math.round(S.credit)}枚`)});
 function boot(d){load(d);syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
