@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ジャグラー小役カウンター</title>
+<meta name="description" content="ネオアイムジャグラーEX用の小役カウンター。ぶどう・チェリーを片手で数え、BIG・REG（単独／チェリー重複）と合わせて設定1〜6の可能性を計算します。払い出し音をその場で覚えさせて、音で候補を出すこともできます。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0b0b10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ジャグカウンター">
+<style>
+/* ===== デザインの約束ごと =====
+   ・余白は4の倍数（4/8/12/16/24）
+   ・色は役ごとに1色だけ：ぶどう=紫 / チェリー=赤 / BIG=金 / REG=青。それ以外は無彩色
+   ・数字は等幅（tabular-nums）で桁がぶれない
+   ・よく押すボタンほど大きく、親指が届く画面の下側に置く（ぶどうが一番大きい）
+   ・ホールで目立たないよう、暗い画面と控えめな光り方 */
+:root{
+  color-scheme:dark;
+  --bg:#0b0b10;--s1:#15151d;--s2:#1d1d27;--s3:#272733;--line:#2c2c3a;
+  --ink:#f4f3f8;--ink2:#a8a7b8;--ink3:#6d6c7e;
+  --grape:#9b7bff;--grape-d:#2a2147;--cherry:#ff4f6e;--cherry-d:#3a1621;
+  --big:#ffc93c;--big-d:#3a2e10;--reg:#4d9bff;--reg-d:#12253f;--ok:#3ddc97;
+  --r:16px;--tabh:60px;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);
+}
+html.flip{--sat:env(safe-area-inset-bottom);--sab:env(safe-area-inset-top)}
+html.flip body{transform:rotate(180deg)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== 上部 ===== */
+header{flex:none;padding:calc(var(--sat) + 8px) 16px 8px;display:flex;align-items:center;gap:8px}
+header h1{flex:1;margin:0;font-size:13px;font-weight:600;color:var(--ink2);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{height:36px;border-radius:18px;padding:0 14px;background:var(--s2);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
+#mic.on{background:#10261d;color:var(--ok)}
+#mic.on .dot{background:var(--ok);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+#undo{width:36px;padding:0;justify-content:center;font-size:17px}
+#undo:disabled{opacity:.35}
+
+/* ===== 画面（タブ） ===== */
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+section{max-width:520px;margin:0 auto;padding:0 16px 24px}
+#pCount{display:flex;flex-direction:column;height:100%;padding-bottom:12px}
+
+/* データ表示（データカウンター風） */
+.stats{background:var(--s1);border-radius:var(--r);padding:12px;display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:4px}
+.st{padding:4px 6px;border-radius:10px;text-align:left}
+.st small{display:block;font-size:11px;color:var(--ink3);font-weight:600;letter-spacing:.04em}
+.st b{display:block;font-size:22px;font-weight:700;line-height:1.2}
+.st i{display:block;font-style:normal;font-size:12px;color:var(--ink2)}
+.st.g{background:var(--s2)}
+.st.g b{font-size:24px}
+.st.big b{color:var(--big)}.st.reg b{color:var(--reg)}
+.sub{display:flex;gap:16px;padding:8px 6px 0;font-size:12px;color:var(--ink2);grid-column:1/-1;border-top:1px solid var(--line);margin-top:6px}
+.sub span b{color:var(--ink);font-weight:600}
+
+/* 設定の可能性（ミニ） */
+.meter{margin-top:8px;background:var(--s1);border-radius:var(--r);padding:12px 12px 10px;display:block;width:100%;text-align:left}
+.meter .hd{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--ink2);margin-bottom:8px}
+.meter .hd b{color:var(--ink);font-size:13px}
+.bars{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-items:end;height:44px}
+.bars div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;align-items:center;gap:2px}
+.bars span{display:block;width:100%;border-radius:4px 4px 2px 2px;background:var(--s3);transition:height .25s;min-height:2px}
+.bars em{font-style:normal;font-size:10px;color:var(--ink3)}
+.bars div.hi span{background:linear-gradient(var(--big),#d99a1c)}
+.bars div.mid span{background:#5d5c70}
+.bars div.top em{color:var(--ink)}
+.bl{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:4px;text-align:center;font-size:11px;color:var(--ink2);font-weight:600}
+
+/* 音の候補 */
+#cand{position:absolute;left:0;right:0;top:8px;bottom:0;display:flex;align-items:stretch;pointer-events:none}
+#cand>*{pointer-events:auto}
+.mwrap{position:relative}
+.chip{flex:1;display:flex;align-items:center;gap:8px;background:var(--s2);border-radius:var(--r);padding:8px 8px 8px 16px;font-size:17px;font-weight:700;box-shadow:0 0 0 1px var(--line);animation:in .18s ease-out}
+@keyframes in{from{transform:translateY(6px);opacity:0}}
+.chip p{flex:1;margin:0;line-height:1.3}
+.chip p small{display:block;color:var(--ink3);font-size:12px;font-weight:500}
+.chip button{height:56px;min-width:72px;border-radius:12px;padding:0 16px;font-weight:700;background:var(--s3)}
+.chip button.yes{background:var(--ink);color:var(--bg)}
+.chip.grape{box-shadow:inset 4px 0 0 var(--grape)}.chip.cherry{box-shadow:inset 4px 0 0 var(--cherry)}.chip.bonus{box-shadow:inset 4px 0 0 var(--big)}
+
+/* カウントボタン（親指の届く下側） */
+.pad{flex:1 0 auto;display:grid;grid-template-columns:1fr 1fr 64px;grid-template-rows:64px 88px minmax(140px,1fr);gap:8px;padding-top:8px}
+.key{position:relative;border-radius:var(--r);display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:10px 14px;text-align:left;transition:transform .08s,filter .08s;overflow:hidden}
+.key:active{transform:scale(.975);filter:brightness(1.25)}
+.key small{font-size:12px;font-weight:700;letter-spacing:.06em;opacity:.85}
+.key b{font-size:30px;font-weight:700;line-height:1}
+.key i{position:absolute;right:14px;top:10px;font-style:normal;font-size:12px;opacity:.75}
+.key.big{background:var(--big-d);color:var(--big)}
+.key.reg{background:var(--reg-d);color:var(--reg)}
+.key.big,.key.reg{flex-direction:row;align-items:center}
+.key.big b,.key.reg b{font-size:26px}
+.key.cherry{grid-column:1/3;background:var(--cherry-d);color:var(--cherry)}
+.key.grape{grid-column:1/-1;background:var(--grape-d);color:var(--grape);padding:16px 18px}
+.key.grape b{font-size:64px;letter-spacing:-.02em}
+.key.grape small{font-size:14px}
+.key.hit{animation:hit .35s}
+@keyframes hit{0%{box-shadow:inset 0 0 0 3px currentColor}100%{box-shadow:inset 0 0 0 0 transparent}}
+#minus{grid-column:3;grid-row:1/3;border-radius:var(--r);background:var(--s2);color:var(--ink2);font-size:13px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#minus span{font-size:28px;line-height:1}
+#minus[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+html.minus .key{filter:saturate(.25)}
+html.minus .key b::before{content:"−";font-size:.6em;margin-right:2px}
+
+/* ===== 下タブ ===== */
+nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:var(--sab)}
+nav button{height:var(--tabh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--ink3)}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-selected=true]{color:var(--ink)}
+
+/* ===== 共通部品 ===== */
+h2{font-size:13px;color:var(--ink2);font-weight:700;letter-spacing:.04em;margin:24px 4px 8px}
+h2:first-child{margin-top:8px}
+.card{background:var(--s1);border-radius:var(--r);padding:16px}
+.card+.card{margin-top:8px}
+.note{font-size:12px;color:var(--ink3);margin:8px 4px 0;line-height:1.6}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 0}
+.row+.row{border-top:1px solid var(--line)}
+.row .lb{flex:1}
+.row .lb small{display:block;color:var(--ink3);font-size:12px}
+.btn{height:44px;border-radius:12px;padding:0 16px;background:var(--s3);font-weight:600;font-size:14px}
+.btn.wide{width:100%}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.danger{color:var(--cherry)}
+.btn:disabled{opacity:.35}
+.val{min-width:88px;height:40px;border-radius:10px;background:var(--s2);font-size:17px;font-weight:700;padding:0 12px;text-align:right}
+/* スイッチ */
+.sw{position:relative;width:51px;height:31px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.sw span{position:absolute;inset:0;border-radius:16px;background:var(--s3);transition:background .2s;pointer-events:none}
+.sw span::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+span{background:var(--ok)}
+.sw input:checked+span::after{transform:translateX(20px)}
+
+/* 判別タブ */
+.est{display:grid;grid-template-columns:28px 1fr 56px;gap:8px 10px;align-items:center}
+.est b{font-size:14px;color:var(--ink2)}
+.est .tr{height:22px;border-radius:6px;background:var(--s2);overflow:hidden}
+.est .tr span{display:block;height:100%;background:#5d5c70;border-radius:6px;transition:width .25s}
+.est .tr.hi span{background:linear-gradient(90deg,#d99a1c,var(--big))}
+.est i{font-style:normal;text-align:right;font-weight:700;font-size:15px}
+.sum{display:flex;gap:8px;margin-top:12px}
+.sum div{flex:1;background:var(--s2);border-radius:12px;padding:8px 12px}
+.sum small{display:block;font-size:11px;color:var(--ink3);font-weight:600}
+.sum b{font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;color:var(--ink2)}
+thead th{font-size:11px;color:var(--ink3);font-weight:600}
+tr.you td{color:var(--ink);font-weight:700;background:var(--s2)}
+td.near{color:var(--big);font-weight:700}
+.tw{overflow-x:auto;margin:0 -4px}
+
+/* 履歴 */
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line)}
+.hist li:first-child{border-top:0}
+.tag{width:48px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none}
+.tag.B{background:var(--big-d);color:var(--big)}.tag.R{background:var(--reg-d);color:var(--reg)}
+.hist .lb{flex:1;line-height:1.3}
+.hist .lb small{display:block;color:var(--ink3);font-size:12px}
+.hist .x{width:40px;height:40px;border-radius:10px;color:var(--ink3);font-size:18px}
+.empty{color:var(--ink3);text-align:center;padding:24px 0;font-size:13px}
+
+/* ===== 下から出るシート ===== */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;animation:fade .15s}
+@keyframes fade{from{opacity:0}}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--s1);border-radius:20px 20px 0 0;padding:8px 16px calc(16px + var(--sab));max-width:520px;margin:0 auto;animation:up .2s ease-out}
+html.flip .sheet{animation:none}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--s3);margin:0 auto 12px}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet p{margin:0 0 12px;color:var(--ink2);font-size:13px}
+.choice{display:grid;gap:8px}
+.choice button{height:60px;border-radius:14px;background:var(--s2);font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.choice button small{font-size:12px;color:var(--ink3);font-weight:600}
+.choice button.c1{background:var(--reg-d);color:var(--reg)}
+.sheet.b .choice button.c1{background:var(--big-d);color:var(--big)}
+.choice button.c2{background:var(--cherry-d);color:var(--cherry)}
+.hitg{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:var(--ink2)}
+.hitg button{margin-left:auto}
+/* テンキー */
+.kdisp{font-size:40px;font-weight:700;text-align:right;padding:4px 8px 12px;min-height:64px}
+.kdisp small{font-size:14px;color:var(--ink3);margin-left:6px}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kp button{height:56px;border-radius:12px;background:var(--s2);font-size:22px;font-weight:600}
+.kp button.ok{background:var(--ink);color:var(--bg);font-size:16px;font-weight:700}
+.kp button.fn{font-size:15px;color:var(--ink2)}
+
+#toast{position:fixed;left:50%;top:calc(var(--sat) + 56px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-weight:700;font-size:13px;padding:8px 14px;border-radius:20px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}
+html.flip #toast{top:auto;bottom:calc(var(--sat) + 56px)}
+.lvl{height:6px;border-radius:3px;background:var(--s2);overflow:hidden;margin-top:8px}
+.lvl span{display:block;height:100%;width:0;background:var(--ok);transition:width .1s}
+.learn{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.learn div{background:var(--s2);border-radius:12px;padding:8px}
+.learn b{display:block;font-size:22px}
+.learn small{font-size:11px;color:var(--ink3);font-weight:600}
+ol.how{margin:8px 0 0;padding-left:20px;color:var(--ink2);font-size:13px;line-height:1.7}
+a{color:var(--reg)}
+@media (max-height:700px){.pad{grid-template-rows:56px 72px minmax(112px,1fr)}.key.grape b{font-size:52px}.bars{height:32px}.st b{font-size:19px}.st.g b{font-size:21px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="mname">ネオアイムジャグラーEX</h1>
+  <button class="pill" id="mic" type="button" aria-pressed="false"><span class="dot"></span><span id="micT">音で数える</span></button>
+  <button class="pill" id="undo" type="button" aria-label="ひとつ戻す" disabled>↶</button>
+</header>
+
+<main id="main">
+<!-- ===== カウント ===== -->
+<section id="pCount" role="tabpanel">
+  <div class="stats" id="stats">
+    <button class="st g" type="button" id="gBtn"><small>総ゲーム数</small><b class="num" id="sG">0</b><i id="sOwn">自分 0G</i></button>
+    <div class="st big"><small>BIG</small><b class="num" id="sB">0</b><i class="num" id="sBp">—</i></div>
+    <div class="st reg"><small>REG</small><b class="num" id="sR">0</b><i class="num" id="sRp">—</i></div>
+    <div class="st"><small>合算</small><b class="num" id="sT">—</b><i class="num" id="sTn">0回</i></div>
+    <div class="sub num"><span>ぶどう <b id="sGp">—</b></span><span>チェリー <b id="sCp">—</b></span><span>単独REG <b id="sRs">—</b></span></div>
+  </div>
+  <div class="mwrap">
+  <button class="meter" type="button" id="meter" aria-label="設定の可能性。くわしく見る">
+    <div class="hd"><span>設定の可能性</span><b id="mTxt">データ待ち</b></div>
+    <div class="bars" id="bars"></div>
+    <div class="bl"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+  </button>
+  <div id="cand" aria-live="polite"></div>
+  </div>
+  <div class="pad">
+    <button class="key big" type="button" data-k="big"><small>BIG</small><b class="num" id="kB">0</b></button>
+    <button class="key reg" type="button" data-k="reg"><small>REG</small><b class="num" id="kR">0</b></button>
+    <button id="minus" type="button" aria-pressed="false"><span>−</span>減らす</button>
+    <button class="key cherry" type="button" data-k="cherry"><small>チェリー</small><b class="num" id="kC">0</b><i class="num" id="kCp"></i></button>
+    <button class="key grape" type="button" data-k="grape"><small>ぶどう</small><b class="num" id="kG">0</b><i class="num" id="kGp"></i></button>
+  </div>
+</section>
+
+<!-- ===== 判別 ===== -->
+<section id="pEst" role="tabpanel" hidden>
+  <h2>設定の可能性</h2>
+  <div class="card">
+    <div class="est" id="est"></div>
+    <div class="sum">
+      <div><small>高設定（4〜6）</small><b class="num" id="eHi">—</b></div>
+      <div><small>期待機械割</small><b class="num" id="eWari">—</b></div>
+    </div>
+  </div>
+  <p class="note" id="eWhy"></p>
+  <h2>判別に使うもの</h2>
+  <div class="card" style="padding:0 16px">
+    <div class="row"><div class="lb">BIG・REGの回数<small>総ゲーム数で計算（データカウンターの値）</small></div><label class="sw"><input type="checkbox" id="uBon" checked><span></span></label></div>
+    <div class="row"><div class="lb">REGを単独／チェリー重複に分ける<small>自分が打った分だけ。設定差が一番大きい</small></div><label class="sw"><input type="checkbox" id="uSplit" checked><span></span></label></div>
+    <div class="row"><div class="lb">ぶどう<small>設定6だけ少し軽い。ブレやすいので切ってもよい</small></div><label class="sw"><input type="checkbox" id="uGrape" checked><span></span></label></div>
+    <div class="row"><div class="lb">チェリー<small>設定差がほぼ無いので参考程度</small></div><label class="sw"><input type="checkbox" id="uCherry"><span></span></label></div>
+  </div>
+  <h2>設定ごとの数値とあなたの台</h2>
+  <div class="card tw"><table class="num" id="tbl"></table></div>
+  <p class="note">機械割：1=97.0% 2=98.0% 3=99.5% 4=101.1% 5=103.3% 6=105.5%。金色は実戦値に一番近い設定。<br>BIG・REG・機械割はメーカー公表値。単独REG・チェリー重複REG・ぶどう（1/6.02、設定6のみ1/5.78）は前作SアイムジャグラーEX（6号機）の参考値で、ボーナス確率はネオと同じです。小役確率はメーカー未公表のため、判別はあくまで目安です。</p>
+</section>
+
+<!-- ===== 履歴 ===== -->
+<section id="pHist" role="tabpanel" hidden>
+  <h2>ボーナス履歴</h2>
+  <div class="card" style="padding:4px 16px"><ul class="hist" id="hist"></ul></div>
+  <p class="note">当たったときの総ゲーム数を記録しています。消したいものは右の × を押してください（「ひとつ戻す」でも元に戻せます）。</p>
+</section>
+
+<!-- ===== 設定 ===== -->
+<section id="pSet" role="tabpanel" hidden>
+  <h2>打ち始めのデータ（データカウンターの数字）</h2>
+  <div class="card" style="padding:0 16px">
+    <div class="row"><div class="lb">座った時の総ゲーム数<small>ぶどう・チェリー・単独REGはここからの分で計算</small></div><button class="val num" type="button" data-kp="start">0</button></div>
+    <div class="row"><div class="lb">座った時のBIG</div><button class="val num" type="button" data-kp="bigPrev">0</button></div>
+    <div class="row"><div class="lb">座った時のREG</div><button class="val num" type="button" data-kp="regPrev">0</button></div>
+  </div>
+  <p class="note">いまの総ゲーム数は、カウント画面の「総ゲーム数」を押して入れます。BIG・REGはカウント画面のボタンで足していきます。</p>
+
+  <h2>音で数える（払い出し音を覚えさせる）</h2>
+  <div class="card">
+    <div class="learn num">
+      <div><b id="lG">0</b><small>ぶどうの見本</small></div>
+      <div><b id="lC">0</b><small>チェリーの見本</small></div>
+      <div><b id="lN">0</b><small>数えない音</small></div>
+    </div>
+    <div class="lvl" aria-hidden="true"><span id="lvl"></span></div>
+    <p class="note" id="micMsg" style="margin:8px 0 0">マイクは止まっています。</p>
+  </div>
+  <div class="card" style="padding:0 16px">
+    <div class="row"><div class="lb">自動で数える<small>見本が3つ以上ある役だけ。はっきり似ている時のみ</small></div><label class="sw"><input type="checkbox" id="auto"><span></span></label></div>
+    <div class="row"><div class="lb">数えない音を覚えさせる<small>ハズレの時に15秒聞かせる（レバー・停止・ベット音など）</small></div><button class="btn" type="button" id="negBtn" disabled>15秒</button></div>
+    <div class="row"><div class="lb">見本を全部消す</div><button class="btn danger" type="button" id="clrBook">消す</button></div>
+  </div>
+  <ol class="how">
+    <li>上の「音で数える」を押してマイクを許可し、スマホを自分の台のスピーカーの近くに置きます。</li>
+    <li>ハズレの時に「数えない音を覚えさせる」を押して15秒聞かせます。</li>
+    <li>いつも通り、ぶどう・チェリーが揃ったらボタンを押します。押した直前の払い出し音がその役の見本になります。</li>
+    <li>見本が増えると、音が鳴った時に「ぶどう？」と候補が出ます。合っていれば +1、違えば「違う」で数えない音として覚えます。</li>
+    <li>候補がよく当たるようになったら「自動で数える」をオンにします。迷った音・となりの台らしい小さな音は数えません。</li>
+  </ol>
+
+  <h2>画面</h2>
+  <div class="card" style="padding:0 16px">
+    <div class="row"><div class="lb">画面を逆さにする<small>スマホを逆さにして置く時（マイクを上に向ける）</small></div><label class="sw"><input type="checkbox" id="flip"><span></span></label></div>
+  </div>
+
+  <h2>その他</h2>
+  <div class="card" style="padding:0 16px">
+    <div class="row"><div class="lb">新しい台にする<small>カウントと履歴を0にします（覚えた音は残ります）</small></div><button class="btn danger" type="button" id="reset">リセット</button></div>
+    <div class="row"><div class="lb"><a href="../">ドラゴンハナハナ閃光版を開く</a></div></div>
+  </div>
+  <p class="note">カウントと覚えた音はこのスマホの中にだけ保存されます。</p>
+</section>
+</main>
+
+<nav role="tablist">
+  <button type="button" role="tab" data-tab="pCount" aria-selected="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>カウント</button>
+  <button type="button" role="tab" data-tab="pEst" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V4"/></svg>判別</button>
+  <button type="button" role="tab" data-tab="pHist" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>履歴</button>
+  <button type="button" role="tab" data-tab="pSet" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>設定</button>
+</nav>
+
+<div id="scrim" hidden></div>
+<!-- ボーナスの記録 -->
+<div class="sheet" id="bSheet" role="dialog" aria-modal="true" aria-labelledby="bTitle" hidden>
+  <div class="grab"></div>
+  <h3 id="bTitle">BIG を記録</h3>
+  <div class="hitg">当たった時の総ゲーム数 <b class="num" id="bG">0</b><button class="btn" type="button" id="bGEdit">変える</button></div>
+  <div class="choice">
+    <button type="button" class="c1" data-kind="s">単独<small>チェリーなし</small></button>
+    <button type="button" class="c2" data-kind="c">チェリー重複<small>チェリーと同時</small></button>
+    <button type="button" data-kind="u">わからない<small>見ていない</small></button>
+  </div>
+  <p class="note" style="text-align:center"><button class="btn" type="button" data-close>やめる</button></p>
+</div>
+<!-- テンキー -->
+<div class="sheet" id="kSheet" role="dialog" aria-modal="true" aria-labelledby="kTitle" hidden>
+  <div class="grab"></div>
+  <h3 id="kTitle">総ゲーム数</h3>
+  <p id="kHint">データカウンターの数字を入れてください</p>
+  <div class="kdisp num"><span id="kVal">0</span><small id="kUnit">G</small></div>
+  <div class="kp">
+    <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+    <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+    <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+    <button type="button" class="fn" data-fn="c">クリア</button><button type="button">0</button><button type="button" class="fn" data-fn="b" aria-label="1文字消す">⌫</button>
+  </div>
+  <div class="row" style="margin-top:8px;border:0;gap:8px"><button class="btn" type="button" data-close style="flex:1">やめる</button><button class="btn pri" type="button" id="kOk" style="flex:2">決定</button></div>
+</div>
+<!-- 確認 -->
+<div class="sheet" id="cSheet" role="dialog" aria-modal="true" aria-labelledby="cTitle" hidden>
+  <div class="grab"></div>
+  <h3 id="cTitle"></h3>
+  <p id="cText"></p>
+  <div class="row" style="border:0;gap:8px"><button class="btn" type="button" data-close style="flex:1">やめる</button><button class="btn pri" type="button" id="cOk" style="flex:1">はい</button></div>
+</div>
+<div id="toast" role="status"></div>
+<!-- iPhone（iOS 18以降）でボタンを押した時に軽く振動させるための仕掛け -->
+<label class="vh" id="hapL" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+
+<script src="engine.js"></script>
+<script>
+'use strict';
+/* ================= 機種データ =================
+   ネオアイムジャグラーEX（北電子、2025年9月導入）。
+   BIG/REG/機械割：メーカー公表値。単独・重複REGとぶどうは前作（ボーナス確率が同じ）参考値。 */
+const M={
+  name:'ネオアイムジャグラーEX',
+  big:[273.1,269.7,269.7,259.0,259.0,255.0],
+  reg:[439.8,399.6,331.0,315.1,255.0,255.0],
+  regS:[630.15,574.88,474.90,448.88,364.09,364.09],
+  regC:[1456.36,1310.72,1092.27,1057.03,851.12,851.12],
+  grape:[6.02,6.02,6.02,6.02,6.02,5.78],
+  cherry:[36.36,35.92,36.00,36.35,35.92,35.73],
+  wari:[97.0,98.0,99.5,101.1,103.3,105.5]
+};
+const KEY='jugCounter.v1',BKEY='jugCounter.book';
+const $=id=>document.getElementById(id);
+const DEF={total:0,start:0,bigPrev:0,regPrev:0,grape:0,cherry:0,hist:[],use:{bon:true,split:true,grape:true,cherry:false},auto:false,flip:false,tab:'pCount'};
+let S=load();
+function load(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o)return Object.assign({},DEF,o,{use:Object.assign({},DEF.use,o.use)})}catch(e){}return JSON.parse(JSON.stringify(DEF))}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ================= 集計 ================= */
+function agg(){
+  const own=Math.max(0,S.total-S.start);
+  const c={own,total:S.total,big:S.bigPrev,reg:S.regPrev,bigS:0,bigC:0,regS:0,regC:0,regU:0,ownReg:0};
+  for(const h of S.hist){if(h.t==='B'){c.big++;if(h.k==='s')c.bigS++;else if(h.k==='c')c.bigC++}else{c.reg++;c.ownReg++;if(h.k==='s')c.regS++;else if(h.k==='c')c.regC++;else c.regU++}}
+  return c;
+}
+const frac=(n,g)=>n>0&&g>0?'1/'+(g/n).toFixed(g/n<100?(g/n<10?2:1):0):'—';
+function lb(k,n,p){return k*Math.log(p)+(n-k)*Math.log(1-p)}
+/* 二項分布の尤度の積 → 設定1〜6の可能性（はじめは均等） */
+function estimate(){
+  const c=agg(),U=S.use,L=[0,0,0,0,0,0],why=[];let any=false;
+  for(let s=0;s<6;s++){
+    if(U.bon&&c.total>0){
+      L[s]+=lb(c.big,c.total,1/M.big[s]);
+      const split=U.split&&c.own>0&&c.regU===0&&(c.regS+c.regC)>0;
+      if(split){
+        const prevG=Math.max(0,S.start),prevR=S.regPrev;
+        if(prevG>0)L[s]+=lb(prevR,prevG,1/M.reg[s]);
+        L[s]+=lb(c.regS,c.own,1/M.regS[s])+lb(c.regC,c.own,1/M.regC[s]);
+      }else L[s]+=lb(c.reg,c.total,1/M.reg[s]);
+      any=true;
+    }
+    if(U.grape&&c.own>0){L[s]+=lb(Math.min(S.grape,c.own),c.own,1/M.grape[s]);any=true}
+    if(U.cherry&&c.own>0){L[s]+=lb(Math.min(S.cherry,c.own),c.own,1/M.cherry[s]);any=true}
+  }
+  if(U.bon&&c.total>0)why.push(`BIG・REG（総${c.total}G）`);
+  if(U.bon&&U.split&&c.own>0){if(c.regU>0)why.push('REG内訳は「わからない」があるので合計で計算');else if(c.regS+c.regC>0)why.push(`REG内訳（自分の${c.own}G）`)}
+  if(U.grape&&c.own>0)why.push(`ぶどう（自分の${c.own}G）`);
+  if(U.cherry&&c.own>0)why.push(`チェリー（自分の${c.own}G）`);
+  const mx=Math.max(...L),e=L.map(x=>Math.exp(x-mx)),z=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/z);
+  return {p,any,why,c};
+}
+
+/* ================= 表示 ================= */
+function render(){
+  const c=agg();
+  $('sG').textContent=c.total;$('sOwn').textContent=`自分 ${c.own}G`;
+  $('sB').textContent=c.big;$('sBp').textContent=frac(c.big,c.total);
+  $('sR').textContent=c.reg;$('sRp').textContent=frac(c.reg,c.total);
+  $('sT').textContent=frac(c.big+c.reg,c.total);$('sTn').textContent=(c.big+c.reg)+'回';
+  $('sGp').textContent=frac(S.grape,c.own);$('sCp').textContent=frac(S.cherry,c.own);$('sRs').textContent=c.regS?`${c.regS}回 ${frac(c.regS,c.own)}`:'—';
+  $('kB').textContent=c.big;$('kR').textContent=c.reg;$('kC').textContent=S.cherry;$('kG').textContent=S.grape;
+  $('kGp').textContent=frac(S.grape,c.own)==='—'?'':frac(S.grape,c.own);$('kCp').textContent=frac(S.cherry,c.own)==='—'?'':frac(S.cherry,c.own);
+  const E=estimate(),pm=Math.max(...E.p),best=E.p.indexOf(pm),hi=E.p[3]+E.p[4]+E.p[5];
+  $('bars').innerHTML=E.p.map((v,i)=>`<div class="${!E.any?'':i>=3?'hi':'mid'}${E.any&&i===best?' top':''}"><em class="num">${E.any?Math.round(v*100)+'%':''}</em><span style="height:${E.any?Math.max(4,v/pm*100):30}%"></span></div>`).join('');
+  $('mTxt').textContent=E.any?`高設定 ${Math.round(hi*100)}% ・ 一番近いのは設定${best+1}`:'データ待ち';
+  $('est').innerHTML=E.p.map((v,i)=>`<b>${i+1}</b><div class="tr${i>=3?' hi':''}"><span style="width:${E.any?v/pm*100:0}%"></span></div><i class="num">${E.any?(v*100).toFixed(1)+'%':'—'}</i>`).join('');
+  $('eHi').textContent=E.any?(hi*100).toFixed(1)+'%':'—';
+  $('eWari').textContent=E.any?E.p.reduce((a,v,i)=>a+v*M.wari[i],0).toFixed(1)+'%':'—';
+  $('eWhy').textContent=E.any?'使ったデータ：'+E.why.join('、')+'。ゲーム数が少ないうちは大きくぶれます。':'総ゲーム数を入れてBIG・REGを記録すると計算します。';
+  renderTable(c);renderHist();
+  $('lG').textContent=book.count('grape');$('lC').textContent=book.count('cherry');$('lN').textContent=book.count('__none');
+  for(const b of document.querySelectorAll('[data-kp]'))b.textContent=S[b.dataset.kp];
+  $('uBon').checked=S.use.bon;$('uSplit').checked=S.use.split;$('uGrape').checked=S.use.grape;$('uCherry').checked=S.use.cherry;
+  $('auto').checked=S.auto;$('flip').checked=S.flip;
+  $('undo').disabled=!undoStack.length;
+}
+function renderTable(c){
+  const rows=[['BIG','big',c.big,c.total],['REG','reg',c.reg,c.total],['単独REG','regS',c.regS,c.own],['重複REG','regC',c.regC,c.own],['ぶどう','grape',S.grape,c.own],['チェリー','cherry',S.cherry,c.own]];
+  const fmt=v=>v>=100?v.toFixed(0):v.toFixed(v<10?2:1);
+  let h='<thead><tr><th>設定</th>'+rows.map(r=>`<th>${r[0]}</th>`).join('')+'</tr></thead><tbody>';
+  h+='<tr class="you"><td>実戦</td>'+rows.map(r=>`<td>${r[2]>0&&r[3]>0?fmt(r[3]/r[2]):'—'}</td>`).join('')+'</tr>';
+  const near=rows.map(r=>{if(!(r[2]>0&&r[3]>0))return [];const v=r[3]/r[2],d=M[r[1]].map(x=>Math.abs(Math.log(x/v))),m=Math.min(...d);return d.map((x,i)=>x-m<1e-9?i:-1).filter(i=>i>=0)});
+  for(let s=0;s<6;s++)h+=`<tr><td>${s+1}</td>`+rows.map((r,j)=>`<td class="${near[j].includes(s)?'near':''}">${fmt(M[r[1]][s])}</td>`).join('')+'</tr>';
+  $('tbl').innerHTML=h+'</tbody>';
+}
+function renderHist(){
+  const H=S.hist;if(!H.length){$('hist').innerHTML='<li class="empty">まだボーナスがありません</li>';return}
+  const kn={s:'単独',c:'チェリー重複',u:'内訳なし'};
+  let prev=S.start,out=[];
+  H.forEach((h,i)=>{const gap=h.g-prev;prev=h.g;out.push({h,i,gap})});
+  $('hist').innerHTML=out.reverse().map(({h,i,gap})=>`<li><span class="tag ${h.t}">${h.t==='B'?'BIG':'REG'}</span><div class="lb num">${kn[h.k]}<small>${h.g}G で当選${i>0||S.start>0?` ・ ${gap>=0?gap:'?'}G ハマり`:''} ・ ${h.at||''}</small></div><button class="x" type="button" data-del="${i}" aria-label="消す">×</button></li>`).join('');
+}
+
+/* ================= 操作（ひとつ戻すつき） ================= */
+const undoStack=[];
+function act(label,fn){undoStack.push({label,s:JSON.stringify({total:S.total,start:S.start,bigPrev:S.bigPrev,regPrev:S.regPrev,grape:S.grape,cherry:S.cherry,hist:S.hist})});if(undoStack.length>60)undoStack.shift();fn();save();render()}
+function undo(){const u=undoStack.pop();if(!u)return;Object.assign(S,JSON.parse(u.s));save();render();toast('戻しました：'+u.label);hap()}
+let minus=false;
+function setMinus(v){minus=v;$('minus').setAttribute('aria-pressed',v);document.documentElement.classList.toggle('minus',v)}
+function hap(n){try{const l=$('hapL');for(let i=0;i<(n||1);i++)setTimeout(()=>l.click(),i*90)}catch(e){}try{navigator.vibrate&&navigator.vibrate(n===2?[15,60,15]:15)}catch(e){}}
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),1500)}
+function flash(k){const el=document.querySelector(`.key[data-k="${k}"]`);if(!el)return;el.classList.remove('hit');void el.offsetWidth;el.classList.add('hit')}
+const RN={grape:'ぶどう',cherry:'チェリー'};
+function count(k,src){ // k=grape|cherry
+  if(minus&&src!=='sound'){act(RN[k]+'−1',()=>{S[k]=Math.max(0,S[k]-1)});setMinus(false);hap(1);flash(k);return}
+  if(src!=='sound'&&lis){ // 手で押した：音の見本にする／音の候補を確定する
+    if(cand&&cand.role===k&&!cand.done){acceptCand();return}
+    if(lastAuto&&lastAuto.role===k&&performance.now()-lastAuto.at<3000){toast('音で数え済みです');lastAuto=null;hap(1);return}
+    learnFromTap(k);
+  }
+  act(RN[k]+'+1',()=>{S[k]++});hap(k==='cherry'?2:1);flash(k);
+}
+
+/* ================= シート ================= */
+let open=null;
+function sheet(id){closeSheet();open=$(id);open.hidden=false;$('scrim').hidden=false}
+function closeSheet(){if(open)open.hidden=true;open=null;$('scrim').hidden=true}
+let bType='B',bG=0;
+function bonusSheet(t){
+  if(minus){ // 減らすモード：最後の同じボーナスを消す
+    const i=S.hist.map(h=>h.t).lastIndexOf(t);
+    if(i<0){toast('消せる'+(t==='B'?'BIG':'REG')+'がありません');setMinus(false);return}
+    act((t==='B'?'BIG':'REG')+'−1',()=>S.hist.splice(i,1));setMinus(false);hap(1);return}
+  bType=t;bG=S.total;$('bTitle').textContent=(t==='B'?'BIG':'REG')+' を記録';$('bG').textContent=bG;
+  $('bSheet').classList.toggle('b',t==='B');sheet('bSheet')}
+function addBonus(kind){
+  const t=bType,g=bG,d=new Date(),at=`${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+  act((t==='B'?'BIG':'REG')+'+1',()=>{S.hist.push({t,k:kind,g,at});if(g>S.total)S.total=g});
+  closeSheet();hap(2);toast((t==='B'?'BIG':'REG')+'（'+{s:'単独',c:'チェリー重複',u:'内訳なし'}[kind]+'）を記録');
+}
+/* テンキー */
+let kTarget=null,kStr='';
+const KT={total:['総ゲーム数','データカウンターの総ゲーム数を入れてください','G'],start:['座った時の総ゲーム数','座った時にデータカウンターに出ていた数字','G'],bigPrev:['座った時のBIG','座った時のBIG回数','回'],regPrev:['座った時のREG','座った時のREG回数','回'],hit:['当たった時の総ゲーム数','ボーナスが当たったゲーム数','G']};
+function keypad(target){kTarget=target;kStr='';const t=KT[target];$('kTitle').textContent=t[0];$('kHint').textContent=t[1];$('kUnit').textContent=t[2];
+  $('kVal').textContent=target==='hit'?bG:S[target];$('kVal').style.opacity=.4;sheet('kSheet')}
+function kPress(v){if(v==='c')kStr='';else if(v==='b')kStr=kStr.slice(0,-1);else if(kStr.length<6)kStr=(kStr+v).replace(/^0+(?=\d)/,'');$('kVal').textContent=kStr||'0';$('kVal').style.opacity=1}
+function kOk(){if(kStr===''){if(kTarget==='hit'){sheet('bSheet')}else closeSheet();return}const v=+kStr;
+  if(kTarget==='hit'){bG=v;$('bG').textContent=v;sheet('bSheet');return}
+  const name=KT[kTarget][0];act(name+'を'+v+'に',()=>{S[kTarget]=v;if(kTarget==='start'&&S.total<v)S.total=v});closeSheet();toast(name+'：'+v)}
+let cOk=null;
+function confirmSheet(title,text,fn){$('cTitle').textContent=title;$('cText').textContent=text;cOk=fn;sheet('cSheet')}
+
+/* ================= 音 ================= */
+const book=JugEngine.makeBook((()=>{try{return JSON.parse(localStorage.getItem(BKEY)||'null')}catch(e){return null}})());
+function saveBook(){for(let i=0;i<3;i++){try{localStorage.setItem(BKEY,JSON.stringify(book.data));return}catch(e){book.data.neg.splice(0,book.data.neg.length>>1)}}}
+let ctx=null,stream=null,lis=null,proc=null,wake=null,t0=0,recent=[],cand=null,lastAuto=null,negUntil=0,music=false;
+function evWall(ev){return t0+ev.t1}
+async function micStart(){
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){toast('マイクを使えませんでした');$('micMsg').textContent='マイクを使えませんでした。このページを https で開いて、マイクを許可してください。';return}
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(2048,1,1);
+  lis=JugEngine.makeListener(ctx.sampleRate,onEvent,onMusic);t0=performance.now();
+  proc.onaudioprocess=e=>{if(lis)lis.feed(e.inputBuffer.getChannelData(0))};
+  src.connect(proc);proc.connect(ctx.destination);
+  if(ctx.state==='suspended'){try{await ctx.resume()}catch(e){}}
+  $('mic').classList.add('on');$('mic').setAttribute('aria-pressed','true');$('micT').textContent='聞き取り中';$('negBtn').disabled=false;
+  $('micMsg').textContent='聞き取り中。ぶどう・チェリーのボタンを押すと、直前の音を見本として覚えます。';
+  try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}
+  meterLoop();
+}
+function micStop(){
+  try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  try{ctx&&ctx.close()}catch(e){}try{wake&&wake.release()}catch(e){}
+  ctx=stream=lis=proc=wake=null;recent=[];setCand(null);
+  $('mic').classList.remove('on');$('mic').setAttribute('aria-pressed','false');$('micT').textContent='音で数える';$('negBtn').disabled=true;$('micMsg').textContent='マイクは止まっています。';$('lvl').style.width='0';
+}
+function meterLoop(){if(!lis)return;$('lvl').style.width=Math.max(0,Math.min(100,lis.active/30*100))+'%';
+  if(negUntil){const s=Math.ceil((negUntil-performance.now())/1000);if(s<=0){negUntil=0;$('negBtn').textContent='15秒';saveBook();render();toast('数えない音を覚えました')}else $('negBtn').textContent=`あと${s}秒`}
+  if(cand&&performance.now()>cand.until)setCand(null);
+  requestAnimationFrame(meterLoop)}
+function onMusic(on){music=on;if(on&&!cand)setCand({kind:'bonus',until:performance.now()+20000})}
+function onEvent(ev){
+  ev.wall=evWall(ev);recent.push(ev);if(recent.length>8)recent.shift();
+  if(negUntil){book.add('__none',ev);ev.used=true;return}
+  const j=book.judge(ev);ev.j=j;
+  if(!j.role)return;
+  if(S.auto&&j.sure){ev.used=true;count(j.role,'sound');lastAuto={role:j.role,at:performance.now(),ev};setCand({kind:'auto',role:j.role,ev,until:performance.now()+5000,done:true});return}
+  setCand({kind:'ask',role:j.role,ev,until:performance.now()+6000});
+}
+/* 手で押した直前（4秒以内）にあった、まだ使っていない音を見本にする */
+function learnFromTap(k){
+  const now=performance.now();
+  for(let i=recent.length-1;i>=0;i--){const ev=recent[i];if(now-ev.wall>4000)break;if(ev.used)continue;
+    if(ev.ms>2500)continue;
+    ev.used=true;book.add(k,ev);saveBook();render();toast(`${RN[k]}の音を覚えました（見本${book.count(k)}）`);return}
+}
+function acceptCand(){const c=cand;if(!c||c.kind!=='ask')return;c.done=true;c.ev.used=true;book.add(c.role,c.ev);saveBook();act(RN[c.role]+'+1（音）',()=>{S[c.role]++});hap(c.role==='cherry'?2:1);flash(c.role);setCand(null)}
+function rejectCand(){const c=cand;if(!c)return;if(c.kind==='ask'){c.ev.used=true;book.add('__none',c.ev);saveBook();toast('数えない音として覚えました')}
+  if(c.kind==='auto'){act(RN[c.role]+'を取り消し',()=>{S[c.role]=Math.max(0,S[c.role]-1)});book.add('__none',c.ev);saveBook();toast('取り消して、数えない音として覚えました')}setCand(null);render()}
+function setCand(c){cand=c;const el=$('cand');
+  if(!c){el.innerHTML='';return}
+  if(c.kind==='bonus'){el.innerHTML=`<div class="chip bonus"><p>曲が鳴っています<small>ボーナスなら下のBIG・REGで記録</small></p><button type="button" data-c="no">閉じる</button></div>`;return}
+  const n=RN[c.role],why=`見本との近さ ${(1-c.ev.j.d).toFixed(2)}`;
+  el.innerHTML=c.kind==='auto'
+    ?`<div class="chip ${c.role}"><p>${n} +1（音）<small>${why}</small></p><button type="button" data-c="no">取り消す</button></div>`
+    :`<div class="chip ${c.role}"><p>${n}？<small>${why}</small></p><button type="button" data-c="no">違う</button><button type="button" class="yes" data-c="yes">+1</button></div>`;
+}
+function negStart(){if(!lis)return;negUntil=performance.now()+15000;toast('15秒、ハズレの音を聞いています')}
+
+/* ================= つなぎこみ ================= */
+function showTab(id){for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.tab===id);for(const s of document.querySelectorAll('main>section'))s.hidden=s.id!==id;S.tab=id;save();$('main').scrollTop=0}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.tab)});
+document.querySelector('.pad').addEventListener('click',e=>{const b=e.target.closest('.key');if(!b)return;const k=b.dataset.k;if(k==='big')bonusSheet('B');else if(k==='reg')bonusSheet('R');else count(k)});
+$('minus').addEventListener('click',()=>{setMinus(!minus);hap(1)});
+$('undo').addEventListener('click',undo);
+$('gBtn').addEventListener('click',()=>keypad('total'));
+$('meter').addEventListener('click',()=>showTab('pEst'));
+$('mic').addEventListener('click',()=>{lis?micStop():micStart()});
+$('scrim').addEventListener('click',closeSheet);
+for(const b of document.querySelectorAll('[data-close]'))b.addEventListener('click',closeSheet);
+$('bSheet').querySelector('.choice').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addBonus(b.dataset.kind)});
+$('bGEdit').addEventListener('click',()=>keypad('hit'));
+$('kSheet').querySelector('.kp').addEventListener('click',e=>{const b=e.target.closest('button');if(b)kPress(b.dataset.fn||b.textContent)});
+$('kOk').addEventListener('click',kOk);
+$('cOk').addEventListener('click',()=>{const f=cOk;closeSheet();f&&f()});
+for(const b of document.querySelectorAll('[data-kp]'))b.addEventListener('click',()=>keypad(b.dataset.kp));
+$('hist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const i=+b.dataset.del,h=S.hist[i];act((h.t==='B'?'BIG':'REG')+'を消す',()=>S.hist.splice(i,1));toast('消しました（ひとつ戻すで元に戻せます）')});
+$('cand').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;if(b.dataset.c==='yes')acceptCand();else if(cand&&cand.kind==='bonus')setCand(null);else rejectCand()});
+for(const [id,k] of [['uBon','bon'],['uSplit','split'],['uGrape','grape'],['uCherry','cherry']])$(id).addEventListener('change',e=>{S.use[k]=e.target.checked;save();render()});
+$('auto').addEventListener('change',e=>{S.auto=e.target.checked;save();toast(S.auto?'見本3つ以上の役は自動で数えます':'候補を出すだけにしました')});
+$('flip').addEventListener('change',e=>{S.flip=e.target.checked;document.documentElement.classList.toggle('flip',S.flip);save()});
+$('negBtn').addEventListener('click',negStart);
+$('clrBook').addEventListener('click',()=>confirmSheet('見本を全部消しますか？','覚えたぶどう・チェリー・数えない音がすべて消えます。',()=>{book.clear();saveBook();render();toast('見本を消しました')}));
+$('reset').addEventListener('click',()=>confirmSheet('新しい台にしますか？','カウントと履歴が0になります。「ひとつ戻す」で元に戻せます。',()=>{act('リセット',()=>{Object.assign(S,{total:0,start:0,bigPrev:0,regPrev:0,grape:0,cherry:0,hist:[]})});toast('リセットしました')}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&lis&&navigator.wakeLock&&(!wake||wake.released))navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{})});
+$('mname').textContent=M.name;
+document.documentElement.classList.toggle('flip',!!S.flip);
+showTab(S.tab||'pCount');render();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
