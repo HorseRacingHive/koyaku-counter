@@ -128,6 +128,14 @@ html.flip #tabs #flipBtn{color:var(--yel)}
 
 /* ===== 示唆 ===== */
 .hintbox{display:grid;gap:16px;background:var(--card);border-radius:16px;padding:12px 14px}
+.sj{background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:16px}
+.sj .bars{display:grid;gap:6px;margin:8px 0}
+.sj .br{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.sj .br i{display:block;height:18px;border-radius:5px;background:var(--line);overflow:hidden}.sj .br i b{display:block;height:100%;background:var(--grn)}
+.sj .br.top span:first-child{color:var(--grn);font-weight:900}
+.sj table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin-top:8px}
+.sj th,.sj td{padding:4px 3px;border-bottom:1px solid var(--line);text-align:right}.sj th:first-child,.sj td:first-child{text-align:left}
+.sj tr.me td{color:var(--yel);font-weight:700}
 .hintbox h3{margin:0 0 6px;font-size:15px}
 .hrow{display:flex;align-items:center;gap:8px}
 .hrow .v{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;min-width:2ch}
@@ -282,6 +290,8 @@ input[type=file]{font-size:15px;width:100%}
 </section>
 
 <section data-panel="hint" hidden>
+  <h2>設定判別</h2>
+  <div class="sj" id="sj"></div>
   <h2>設定示唆</h2>
   <div class="hintbox">
     <div>
@@ -503,7 +513,7 @@ function load(d){
   if(!S.v30){S.v30=true;S.bigG=21;S.regG=8}  // ドラゴンハナハナ閃光：BIG 252枚÷12枚=21回・REG 96枚÷12枚=8回
   if(!S.v8){S.v8=true;if(!S.roles.some(r=>r.name==='リプレイ'))S.roles.push({name:'リプレイ',n:0})}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
-  S.hint=Object.assign({bigSuika:0},S.hint||{});
+  S.hint=Object.assign({bigSuika:0,bigGames:0,featherReg:{}},S.hint||{});
   S.hint.feather=Object.assign({white:0},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -735,6 +745,7 @@ function onBonusEnd(t,sec,why){
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
   log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・払い出し'+bonusPaid()+'回で自動終了':''}）`);
+  if(!isReg(ty)&&ty!=='prem'&&S.cur.g)S.hint.bigGames=(S.hint.bigGames||0)+S.cur.g;  // BIG中スイカ確率の分母
   S.ask={reg:isReg(ty)};S.credit=null;
   S.cur=null;vib(60);save();renderAll();
 }
@@ -800,7 +811,33 @@ function chips(kind){
   return L.map(([k,n,bg])=>`<div><button type="button" class="c" style="background:${bg}" data-hc="${kind}:${k}" aria-label="${n}を1増やす">${n}<b>${h[k]||0}</b></button>
   <small>${tot?Math.round((h[k]||0)/tot*100)+'%':'—'}</small><button type="button" class="m" data-hm="${kind}:${k}" aria-label="${n}を1減らす">−</button></div>`).join('');
 }
-function renderHint(){
+/* ===== 設定判別：各要素の「その設定でこの結果が出る確からしさ（尤度）」を掛け合わせ、設定1〜6の可能性を出す（ベイズ推定・事前は均等） =====
+   数値：BIG・REG確率は公表値、ベル・BIG中スイカは kenslo65536.com の確率近似値。REG後フェザーの「〇以上濃厚」は1geki.jp の示唆内容 */
+const SJ={big:[256,246,235,224,212,199],reg:[642,585,537,489,442,399],bell:[7.131,7.093,7.09,7.016,6.973,6.97],suika:[42.9,38.9,36.2,32.3,30.0,28.0]};
+const SJMIN={blue:2,yellow:3,green:4,red:5,rainbow:6};
+function sjCalc(){const B=S.bon,G=+S.games||0,big=B.bigP+B.bigW+B.big,reg=B.reg+B.regRed+B.regW,bell=(S.counts.normal||{})['ベル']||0;
+  const bg=S.hint.bigGames||big*21,su=S.hint.bigSuika||0,R=S.hint.featherReg||{};let mn=1;for(const c in R)if(R[c]>0&&SJMIN[c])mn=Math.max(mn,SJMIN[c]);
+  const binom=(k,n,p)=>k*Math.log(p)+(n-k)*Math.log(1-p),L=[0,0,0,0,0,0],use=[];
+  if(G>0){for(let i=0;i<6;i++)L[i]+=binom(big,G,1/SJ.big[i])+binom(reg,G,1/SJ.reg[i]);use.push('BIG・REG')}
+  if(S.sjBell!==false&&G>0&&bell>0){for(let i=0;i<6;i++)L[i]+=binom(bell,G,1/SJ.bell[i]);use.push('ベル')}
+  if(bg>0&&big>0){for(let i=0;i<6;i++)L[i]+=binom(su,bg,1/SJ.suika[i]);use.push('BIG中スイカ')}
+  for(let i=0;i<6;i++)if(i+1<mn)L[i]=-Infinity;if(mn>1)use.push(`REG後フェザー（設定${mn}以上）`);
+  const m=Math.max(...L),w=L.map(x=>Math.exp(x-m)),t=w.reduce((a,b)=>a+b,0);
+  return{G,big,reg,bell,bg,su,mn,use,p:w.map(x=>x/t)}}
+function renderSJ(){const r=sjCalc(),f=(n,d)=>n>0?'1/'+(d/n).toFixed(d/n<20?2:0):'—';
+  const top=r.p.indexOf(Math.max(...r.p)),hi=r.p[3]+r.p[4]+r.p[5],exp=r.p.reduce((a,x,i)=>a+x*(i+1),0);
+  let h=r.G<300?`<p class="mute" style="margin:0 0 6px">まだ${r.G}ゲームです。数千ゲーム打つまでは結果が大きく揺れます。</p>`:'';
+  h+=`<div class="bars">${r.p.map((x,i)=>`<div class="br${i===top?' top':''}"><span>設定${i+1}</span><i><b style="width:${(x*100).toFixed(1)}%"></b></i><span>${(x*100).toFixed(1)}%</span></div>`).join('')}</div>`;
+  h+=`<p style="margin:4px 0">設定4以上の可能性 <b style="color:var(--yel)">${(hi*100).toFixed(0)}%</b>・平均 設定${exp.toFixed(1)}</p>`;
+  h+=`<p class="mute" style="margin:0">使った要素：${r.use.length?r.use.join('・'):'まだなし（ゲーム数を入れてください）'}</p>`;
+  h+=`<table><tr><th></th><th>BIG</th><th>REG</th><th>ベル</th><th>BIG中スイカ</th></tr>`+
+    `<tr class="me"><td>いま</td><td>${f(r.big,r.G)}</td><td>${f(r.reg,r.G)}</td><td>${f(r.bell,r.G)}</td><td>${f(r.su,r.bg)}</td></tr>`+
+    SJ.big.map((_,i)=>`<tr><td>設定${i+1}</td><td>1/${SJ.big[i]}</td><td>1/${SJ.reg[i]}</td><td>1/${SJ.bell[i]}</td><td>1/${SJ.suika[i]}</td></tr>`).join('')+`</table>`;
+  h+=`<div class="chk" style="margin-top:8px"><input type="checkbox" id="sjBell"${S.sjBell!==false?' checked':''}><label for="sjBell">ベル確率も使う（ベルを取りこぼさず数えられているとき）</label></div>`;
+  h+=`<p class="mute" style="margin:6px 0 0">${r.G}G・BIG ${r.big}・REG ${r.reg}・ベル ${r.bell}・BIG中スイカ ${r.su}/${r.bg}G${S.hint.bigGames?'':'（BIGは1回21Gで計算）'}。REG後のフェザーは、ボーナス終了時の質問で答えた色を使います（青＝2以上、黄＝3以上、緑＝4以上、赤＝5以上、虹＝6濃厚）。BIG後のフェザーとサイドランプは示唆が数値になっていないので計算に入れていません。数値の出典：BIG・REGは公表値、ベル・BIG中スイカは kenslo65536.com の近似値。</p>`;
+  $('sj').innerHTML=h}
+$('sj').addEventListener('change',e=>{if(e.target.id==='sjBell'){S.sjBell=e.target.checked;save();renderSJ()}});
+function renderHint(){renderSJ();
   const B=S.bon,big=B.bigP+B.bigW+B.big,n=S.hint.bigSuika;
   $('hSuika').textContent=n;
   $('hSuikaR').textContent=big?`BIG ${big}回中・1回あたり${(n/big).toFixed(2)}回`:'BIGはまだ0回';
@@ -1003,7 +1040,7 @@ $('ask').addEventListener('click',e=>{
   else if(b.dataset.ask==='credit'){const v=$('askC').value;if(v!==''){setCredit(+v)}S.ask.credit=true;if(askDone())S.ask=null}
   else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
     if(askDone())S.ask=null}
-  else{const [k,col]=b.dataset.ask.split(':');act('ランプの色',()=>S.hint[k][col]++);S.ask[k]=true;tap();
+  else{const [k,col]=b.dataset.ask.split(':'),reg=!!S.ask.reg;act('ランプの色',()=>{S.hint[k][col]++;if(k==='feather'&&reg){const R=S.hint.featherReg||(S.hint.featherReg={});R[col]=(R[col]||0)+1}});S.ask[k]=true;tap();
     const nm=COLORS_ALL.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
     if(askDone())S.ask=null}
   save();renderAll();
@@ -1060,7 +1097,7 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,bigGames:0,featherReg:{},feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（G数・ボーナス回数も0になります）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
