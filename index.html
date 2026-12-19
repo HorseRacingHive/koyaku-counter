@@ -381,13 +381,13 @@ input[type=file]{font-size:15px;width:100%}
     <h3>ボーナスの終了</h3>
     <div class="chk"><input type="checkbox" id="autoEndGames"><label for="autoEndGames">ボーナス中のゲーム数で自動で通常時に戻す（レバー音の自動カウントがオンのとき）</label></div>
     <div>
-      <label for="bigG">BIGのゲーム数 <span id="bigGL"></span></label>
+      <label for="bigG">BIG：払い出しがあるゲーム数 <span id="bigGL"></span></label>
       <input type="range" id="bigG" min="5" max="60" step="1">
     </div>
     <div>
-      <label for="regG">REGのゲーム数 <span id="regGL"></span></label>
+      <label for="regG">REG：払い出しがあるゲーム数 <span id="regGL"></span></label>
       <input type="range" id="regG" min="3" max="30" step="1">
-      <p class="hint">初期値は仮の値です。ボーナス終了ボタンで終えると、そのときの実際のゲーム数を覚えて自動で調整します。種類がわからないボーナスはBIGのゲーム数を使います。</p>
+      <p class="hint">ドラゴンハナハナ閃光は、ボーナス中1回14枚の払い出し（2枚掛け）で、BIGは純増252枚＝21回、REGは96枚＝8回で終わります（初期値BIG 21・REG 8）。BIG中のハズレや取りこぼしのゲームは数えず、払い出しの音があったゲームだけを数えて終わりを決めます。払い出しの音を聞き逃しても、BIGは+4ゲーム、REGは+2ゲームで必ず終えます。種類がわからないボーナスはBIGとして扱います。</p>
     </div>
 
     <h3>ボーナスの検知</h3>
@@ -478,7 +478,7 @@ const isReg=t=>t==='reg'||t==='regRed'||t==='regW';
 const regSum=B=>B.reg+B.regRed+B.regW;
 /* 登録枠の名前と、一致したときに数えるボーナスの種類（レトロ音のBIGは色がわからないので「色不明」で数え、あとからピンク7・白7ボタンで直せる） */
 const SLOTNAME=Object.assign({},TYPES,{bigR:'BIG（レトロ音）',regR:'REG（レトロ音）'}),SLOTTYPE={bigR:'big',regR:'reg'};
-const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
+const DEF={v7:true,autoEndGames:true,bigG:21,regG:8,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
   learnMode:false,lrnAuto:true,autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.75,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
@@ -500,6 +500,7 @@ function load(d){
   if(!S.v6){S.v6=true;S.autoEnd=false}
   if(!S.v7){S.v7=true;if(S.grp>=120)S.grp=90}
   if(!S.v29){S.v29=true;S.tplThr=0.75}
+  if(!S.v30){S.v30=true;S.bigG=21;S.regG=8}  // ドラゴンハナハナ閃光：BIG 252枚÷12枚=21回・REG 96枚÷12枚=8回
   if(!S.v8){S.v8=true;if(!S.roles.some(r=>r.name==='リプレイ'))S.roles.push({name:'リプレイ',n:0})}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
@@ -683,7 +684,7 @@ function onBurst(ms,t,inB,gid,since){
   const k=role?role.name:'__unk',name=role?role.name:'判定外';
   if(S.cur&&!S.cur.ok){S.cur.pend.push({k,est});log(`推定${est.toFixed(1)}枚 → ${name}（保留：ボーナス確定待ち）`);$('lastv').textContent=name+'（保留）';save();renderAll();return}
   const m=mode();
-  if(m==='bonus'&&!S.countInBonus)return;
+  if(m==='bonus'){(S.cur.pd||(S.cur.pd={}))[S.cur.g||0]=1;if(!S.countInBonus){save();renderBanner();return}}
   act(`${name}+1（自動）`,()=>addCount(k,1,m));
   if(m==='normal'&&role)lrnLabel(role.name);
   if(m==='normal')flashTile(k);
@@ -727,13 +728,13 @@ function onBonusTick(t,sec){
 }
 function onBonusEnd(t,sec,why){
   if(!S.cur)return;
-  if(S.cur.ok&&why==='manual'&&S.cur.g>=3){ // 手動で終えたときは実際のゲーム数を覚える
-    const g=S.cur.g;if(isReg(S.cur.type))S.regG=Math.round(S.regG*0.5+g*0.5);else if(S.cur.type)S.bigG=Math.round(S.bigG*0.5+g*0.5);
+  if(S.cur.ok&&why==='manual'&&S.cur.g>=3){ // 手動で終えたときは記録だけ残す
+    log(`ボーナスを手動で終了（${S.cur.g}ゲーム・払い出しを聞き取ったゲーム${bonusPaid()}回）`);
   }
   if(!S.cur.ok){resolvePend(false);log(`曲が${sec.toFixed(0)}秒で止まったので誤検知とみなし、通常時に戻しました`);S.cur=null;save();renderAll();return}
   let ty=S.cur.type;
   if(!ty){ty=sec>=S.bigSec?'big':'reg';S.bon[ty]++}
-  log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・ゲーム数で自動終了':''}）`);
+  log(`${TYPES[ty]} 終了（${S.cur.g?S.cur.g+'ゲーム・':''}${sec.toFixed(0)}秒${why==='games'?'・払い出し'+bonusPaid()+'回で自動終了':''}）`);
   S.ask={reg:isReg(ty)};S.credit=null;
   S.cur=null;vib(60);save();renderAll();
 }
@@ -820,7 +821,7 @@ function renderBanner(){
   const sec=Math.round((Date.now()-S.cur.wall)/1000);
   $('bSuika').hidden=!(S.cur.ok&&!isReg(S.cur.type));$('bEnd2').hidden=!S.cur.ok;
   $('bTitle').textContent=S.cur.ok?(S.cur.type?TYPES[S.cur.type]:'ボーナス中'):'ボーナスの曲を検知（仮）';
-  const gtxt=S.cur.ok&&S.autoGames?`${S.cur.g||0}ゲーム目`+(S.autoEndGames?`（${bonusLimit()}ゲームで自動終了）`:'')+'・':'';
+  const gtxt=S.cur.ok&&S.autoGames?`${S.cur.g||0}ゲーム目`+(S.autoEndGames?`（払い出し${bonusPaid()}／${bonusLimit()}回で終了）`:'')+'・':'';
   $('bSub').textContent=gtxt+`${sec}秒経過`+(S.cur.ok?'・通常時のカウントは止めています':`・ベルは保留中（${S.cur.pend.length}件）`);
 }
 function renderSlots(){
@@ -840,16 +841,18 @@ function renderRoles(){
 /* ================= マイク ================= */
 let ctx=null,stream=null,wake=null,det=null,lastC=-20;
 function bonusLimit(){return S.cur&&isReg(S.cur.type)?S.regG:S.bigG}
+/* ボーナス中に払い出しの音があったゲームの数（ハズレ・取りこぼしのゲームは終わりの判定に数えない） */
+const bonusPaid=()=>S.cur&&S.cur.pd?Object.keys(S.cur.pd).length:0;
+function bonusOver(){const lim=bonusLimit(),cap=lim+(S.cur&&isReg(S.cur.type)?2:4);return bonusPaid()>=lim||S.cur.g>=cap}
 function onGame(t,n){
   if(!S.autoGames)return;
   if(S.cur&&S.cur.ok){
-    S.cur.g=(S.cur.g||0)+n;
-    if(S.autoEndGames&&S.cur.g>bonusLimit()){
-      // 上限を超えたレバー＝ボーナス後の最初の通常ゲーム
-      const extra=S.cur.g-bonusLimit();S.cur.g=bonusLimit();
+    if(S.autoEndGames&&(S.cur.g||0)>0&&bonusOver()){
+      // 払い出しが規定回数に達した次のレバー＝ボーナス後の最初の通常ゲーム
+      const extra=n;
       if(det&&det.inB)det.setBonus(false,'games');else onBonusEnd(null,(Date.now()-S.cur.wall)/1000,'games');
       n=extra;
-    }else if(!S.gamesInBonus){save();renderBanner();return}
+    }else{S.cur.g=(S.cur.g||0)+n;if(!S.gamesInBonus){save();renderBanner();return}}
   }
   S.games=String((+S.games||0)+n);
   if(!S.cur&&S.credit!=null)S.credit=Math.max(0,S.credit-BET*n);
