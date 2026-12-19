@@ -134,6 +134,7 @@ html.flip #tabs #flipBtn{color:var(--yel)}
 .hrow .r{flex:1;color:var(--yel);font-size:14px}
 .hrow button{width:52px;padding:0;font-size:22px;font-weight:700}
 .cc{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.cc.c6,.colors.c6{grid-template-columns:repeat(6,minmax(0,1fr))}
 .cc div{display:grid;gap:4px;text-align:center}
 .cc button.c{min-height:64px;padding:0;border:0;color:#111;font-weight:900;font-size:13px;line-height:1.2}
 .cc button.c b{display:block;font-size:24px}
@@ -314,7 +315,7 @@ input[type=file]{font-size:15px;width:100%}
   <p class="mute">うまく数えられないときは、マイク開始中に録音して打ち、止めたら「録音を保存・共有」で保存してください。カウント画面の履歴と合わせると、どこでずれたかを調べられます。</p>
 
   <h2>ファンファーレの登録</h2>
-  <p class="mute">マイク開始中に、ファンファーレが鳴ったら（鳴り終わってからでも10秒以内なら）「今の音で登録」を押します。直前10秒のうち一番大きい3秒を照合用に保存します。ファンファーレだけを録った音声ファイルからも登録できます。</p>
+  <p class="mute">マイク開始中に、ファンファーレが鳴ったら（鳴り終わってからでも10秒以内なら）「今の音で登録」を押します。直前10秒のうち一番大きい3秒を照合用に保存します。<b>1つの枠に3回分まで覚えます</b>。そのボーナスが来るたびに押すと、どれかに似ていれば反応するので取りこぼしが減ります。マイクの置き方（下皿⇔イヤホンのマイク）を変えたら、「全部消す」で消してから登録し直してください。ファンファーレだけを録った音声ファイルからも登録できます。</p>
   <div class="reg" id="slots"></div>
 
   <h2>学習モード</h2>
@@ -478,10 +479,10 @@ const regSum=B=>B.reg+B.regRed+B.regW;
 /* 登録枠の名前と、一致したときに数えるボーナスの種類（レトロ音のBIGは色がわからないので「色不明」で数え、あとからピンク7・白7ボタンで直せる） */
 const SLOTNAME=Object.assign({},TYPES,{bigR:'BIG（レトロ音）',regR:'REG（レトロ音）'}),SLOTTYPE={bigR:'big',regR:'reg'};
 const DEF={v7:true,autoEndGames:true,bigG:24,regG:9,autoGames:true,levDb:10,fillGames:true,gamesInBonus:false,onePerGame:true,autoSmall:false,freq:1950,thr:10,beepDb:18,grp:90,msPer:20,minMs:60,countInBonus:true,
-  learnMode:false,lrnAuto:true,autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.55,
+  learnMode:false,lrnAuto:true,autoMusic:false,musDb:12,musStart:3,confirmSec:20,autoEnd:false,musEnd:5,bigSec:70,tplThr:0.75,
   games:'',roles:HANA,counts:{normal:{},bonus:{}},bon:{bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},
   cur:null,tpl:{},log:[],last:null,ask:null,
-  hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
+  hint:{bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}}};
 let S;
 function load(d){
   let s=d&&d.roles?d:null;
@@ -491,14 +492,18 @@ function load(d){
   S.counts=Object.assign({normal:{},bonus:{}},S.counts||{});
   S.bon=Object.assign({bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0},S.bon||{});
   S.tpl=S.tpl||{};
+  /* 登録音は1つの枠に最大3回分 {f:特徴の並び, lv:登録したときの大きさ(騒音から+dB)} を持つ（古い形式は1つ目に変換） */
+  let old=0;for(const k in S.tpl){const v=S.tpl[k];const X=Array.isArray(v)?v.filter(en=>en&&en.k===2):[];if(Array.isArray(v)&&v.length&&X.length<v.length)old++;if(X.length)S.tpl[k]=X;else delete S.tpl[k]}
+  if(old)log('ファンファーレの照合を作り直したので、前の登録音は消しました。もう一度「今の音で登録」をしてください');
   if(!S.v25){S.v25=true;if(S.lx&&Object.keys(S.lx).length)log('学習モードを作り直したため、前の学習データは使えません。もう一度覚えさせてください')}delete S.lx;delete S.lxDb;delete S.lxLv;
   if(!S.v5){S.v5=true;S.autoMusic=false;S.autoSmall=false;if(S.beepDb===22)S.beepDb=18}
   if(!S.v6){S.v6=true;S.autoEnd=false}
   if(!S.v7){S.v7=true;if(S.grp>=120)S.grp=90}
+  if(!S.v29){S.v29=true;S.tplThr=0.75}
   if(!S.v8){S.v8=true;if(!S.roles.some(r=>r.name==='リプレイ'))S.roles.push({name:'リプレイ',n:0})}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0},S.hint||{});
-  S.hint.feather=Object.assign({},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
+  S.hint.feather=Object.assign({white:0},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
@@ -534,16 +539,17 @@ function makeExtractor(sr){
   const F=S.freq,ana=makeAnalyzer(sr,F),ring=new Float32Array(N),re=new Float32Array(N),im=new Float32Array(N);
   const bw=sr/N,edges=[];for(let b=0;b<=NB;b++)edges.push(200*Math.pow(7000/200,b/NB));
   const bb=[];for(let b=0;b<NB;b++){const lo=Math.max(1,Math.floor(edges[b]/bw)),hi=Math.max(lo,Math.floor(edges[b+1]/bw));bb.push([lo,hi])}
-  let n=0;
+  let n=0,fl=null;
   return{freq:F,hop(x){
     ring.copyWithin(0,HOP);ring.set(x,N-HOP);
     const r=ana(ring),c=r.c,mb=r.m;let p=0;for(let i=0;i<x.length;i++)p+=x[i]*x[i];p/=x.length;
     let feat=null;
     if(++n%4===0){
       for(let i=0;i<N;i++){re[i]=ring[i]*HANN[i];im[i]=0}fft(re,im);
-      const v=new Float32Array(NB);let e=0,m=0;
-      for(let b=0;b<NB;b++){let s=0;for(let k=bb[b][0];k<=bb[b][1];k++)s+=re[k]*re[k]+im[k]*im[k];e+=s;v[b]=Math.log10(s/(bb[b][1]-bb[b][0]+1)+1e-10);m+=v[b]}
-      m/=NB;let sd=0;for(let b=0;b<NB;b++){v[b]-=m;sd+=v[b]*v[b]}sd=Math.sqrt(sd/NB)+1e-6;for(let b=0;b<NB;b++)v[b]/=sd;
+      /* 照合用の指紋：帯域ごとに「周りの騒音からどれだけ飛び出したか」(dB)。騒音だけのところは0になり、照合に混ざらない */
+      const v=new Float32Array(NB);let e=0;
+      for(let b=0;b<NB;b++){let s=0;for(let k=bb[b][0];k<=bb[b][1];k++)s+=re[k]*re[k]+im[k]*im[k];e+=s;const d=10*Math.log10(s/(bb[b][1]-bb[b][0]+1)+1e-10);
+        if(!fl)fl=new Float32Array(NB).fill(d);const q=d-fl[b];fl[b]+=q<0?q*0.05:q*0.002;v[b]=Math.max(0,q-3)}
       feat={v,e};
     }
     return{c,m:mb,p,feat};
@@ -580,14 +586,15 @@ function centered(rows){
 function pickLoudest(feats,L){
   let seg=feats;
   if(feats.length>L){let s=0,bi=0,bs=-1;for(let i=0;i<feats.length;i++){s+=feats[i].e;if(i>=L)s-=feats[i-L].e;if(i>=L-1&&s>bs){bs=s;bi=i-L+1}}seg=feats.slice(bi,bi+L)}
-  return centered(seg.map(f=>f.v)).map(o=>Array.from(o,x=>Math.round(x*10000)/10000));
+  let nn=0;for(const f of seg)for(let k=0;k<NB;k++)nn+=f.v[k]*f.v[k];nn=Math.sqrt(nn)+1e-9;
+  return seg.map(f=>Array.from(f.v,x=>Math.round(x/nn*10000)/10000));
 }
 /* 検出：払い出し・ボーナスの曲・登録音の照合 */
 function makeDetector(sr,H){
   const hopMs=HOP/sr*1000,keep=Math.round(12000/(4*hopMs));
   let t=0,accP=0,accN=0,accM=0,nextTick=100,tick=0;const mh=[];let mBase=null;
   const hist=[],lv=[];let base=null,frac=0,curDb=-99,candStart=null,quietStart=null,inB=false,bStart=0,mute=0;
-  const feats=[],cool={},near={};let best=0,loud3=false;
+  const feats=[],cool={},near={},relH=[];let best=0,loud3=false;
   const LK=Math.max(8,Math.round(300/hopMs)),ring=new Float32Array(LK);let ri=0,rn=0,lastG=-1e9,gid=0;
   const bur=makeBurster(hopMs,(ms,tt,pk)=>{
     if(mBase!==null&&pk<mBase+S.beepDb){H.quiet&&H.quiet(ms,tt,pk-mBase);return}
@@ -595,7 +602,7 @@ function makeDetector(sr,H){
   function startB(tt,src,type){if(inB)return;inB=true;bStart=tt;quietStart=null;H.bstart&&H.bstart(tt,src,type)}
   function endB(tt,why){if(!inB)return;inB=false;candStart=null;H.bend&&H.bend(tt,(tt-bStart)/1000,why)}
   function music(db,mdb){
-    curDb=db;tick++;
+    curDb=db;tick++;relH.push(db);if(relH.length>120)relH.shift();  // マイクに届いた絶対的な大きさ（騒がしくても自分の台の曲は小さくならない。となりの台の同じ曲は小さい）
     if(!inB){hist.push(db);if(hist.length>300)hist.shift();mh.push(mdb);if(mh.length>300)mh.shift()}
     if(mh.length>=30&&(mBase===null||tick%10===0)){const a=mh.slice().sort((x,y)=>x-y);mBase=a[Math.floor(a.length*0.2)]}
     if(hist.length>=30&&(base===null||tick%10===0)){const a=hist.slice().sort((x,y)=>x-y);base=a[Math.floor(a.length*0.2)]}
@@ -615,15 +622,18 @@ function makeDetector(sr,H){
   function match(){
     const types=Object.keys(S.tpl);if(!types.length)return;
     let top=0;
+    const r3=relH.length>=10?relH.slice(-30).reduce((a,b)=>a+b,0)/Math.min(30,relH.length):null;
     for(const ty of types){
-      const T=S.tpl[ty],L=T.length;if(!L||feats.length<L)continue;
-      const off=feats.length-L,mu=new Float32Array(NB);
-      for(let i=0;i<L;i++){const a=feats[off+i].v;for(let k=0;k<NB;k++)mu[k]+=a[k]/L}
-      let dot=0,nn=0;
-      for(let i=0;i<L;i++){const a=feats[off+i].v,b=T[i];for(let k=0;k<NB;k++){const x=a[k]-mu[k];dot+=x*b[k];nn+=x*x}}
-      const s=dot/(Math.sqrt(nn)+1e-9);if(s>top)top=s;
-      if(s>=S.tplThr&&loud3&&!(cool[ty]>t)){cool[ty]=t+20000;H.match&&H.match(ty,t,s,inB)}
-      else if(s>=Math.max(0.35,S.tplThr-0.15)&&!(near[ty]>t)){near[ty]=t+10000;H.near&&H.near(ty,s,loud3)} // 惜しかったときは履歴に残す（しきい値の調整用）
+      /* 登録した何回分かのうち一番似ているもので判定。大きさは「登録したときの大きさ」と比べる（マイクの置き方が変わっても合う。となりの台の同じ曲は小さいので外れる） */
+      let s=-1,E=null;
+      for(const en of S.tpl[ty]){const T=en.f,L=T.length;if(!L||feats.length<L)continue;
+        const off=feats.length-L;let dot=0,nn=0;
+        for(let i=0;i<L;i++){const a=feats[off+i].v,b=T[i];for(let k=0;k<NB;k++){const x=a[k];dot+=x*b[k];nn+=x*x}}
+        const q=nn>0?dot/Math.sqrt(nn):0;if(q>s){s=q;E=en}}
+      if(!E)continue;if(s>top)top=s;
+      const loud=E.lv!=null&&r3!=null?r3>=E.lv-6:loud3;  // 登録したときより6dB以上小さければ、となりの台とみなす
+      if(s>=S.tplThr&&loud&&!(cool[ty]>t)){cool[ty]=t+20000;H.match&&H.match(ty,t,s,inB)}
+      else if(s>=Math.max(0.35,S.tplThr-0.15)&&!(near[ty]>t)){near[ty]=t+10000;H.near&&H.near(ty,s,loud,r3,E.lv)} // 惜しかったときは履歴に残す（しきい値の調整用）
     }
     best=Math.max(top,best*0.97);
   }
@@ -645,7 +655,8 @@ function makeDetector(sr,H){
     flush(){bur.flush();if(inB)endB(t,'eof')},
     setBonus(on,src,type){if(on)startB(t,src,type);else endB(t,src||'manual')},
     cancel(){inB=false;candStart=null;mute=t+30000},
-    template(){return pickLoudest(feats,tplLen(sr))},
+    template(){let lvv=null;if(relH.length>=30){for(let i=30;i<=relH.length;i++){const m=relH.slice(i-30,i).reduce((a,b)=>a+b,0)/30;if(lvv===null||m>lvv)lvv=m}}
+      return{k:2,f:pickLoudest(feats,tplLen(sr)),lv:lvv===null?null:Math.round(lvv*10)/10}},
     get t(){return t},get inB(){return inB},get frac(){return frac},get best(){return best},
     get rel(){return base===null?null:curDb-base}
   };
@@ -780,21 +791,23 @@ function renderAll(){
   else $('fix').hidden=true;
   renderBanner();renderSlots();renderHint();renderCredit();renderLearn();
 }
-const COLORS=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
+const COLORS_ALL=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['white','白','#f3f1ec'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
+/* 白はフェザーランプだけ */
+const COLORS=COLORS_ALL.filter(c=>c[0]!=='white'),colorsOf=kind=>kind==='feather'?COLORS_ALL:COLORS;
 function chips(kind){
-  const h=S.hint[kind],tot=COLORS.reduce((a,[k])=>a+h[k],0);
-  return COLORS.map(([k,n,bg])=>`<div><button type="button" class="c" style="background:${bg}" data-hc="${kind}:${k}" aria-label="${n}を1増やす">${n}<b>${h[k]}</b></button>
-  <small>${tot?Math.round(h[k]/tot*100)+'%':'—'}</small><button type="button" class="m" data-hm="${kind}:${k}" aria-label="${n}を1減らす">−</button></div>`).join('');
+  const h=S.hint[kind],L=colorsOf(kind),tot=L.reduce((a,[k])=>a+(h[k]||0),0);
+  return L.map(([k,n,bg])=>`<div><button type="button" class="c" style="background:${bg}" data-hc="${kind}:${k}" aria-label="${n}を1増やす">${n}<b>${h[k]||0}</b></button>
+  <small>${tot?Math.round((h[k]||0)/tot*100)+'%':'—'}</small><button type="button" class="m" data-hm="${kind}:${k}" aria-label="${n}を1減らす">−</button></div>`).join('');
 }
 function renderHint(){
   const B=S.bon,big=B.bigP+B.bigW+B.big,n=S.hint.bigSuika;
   $('hSuika').textContent=n;
   $('hSuikaR').textContent=big?`BIG ${big}回中・1回あたり${(n/big).toFixed(2)}回`:'BIGはまだ0回';
-  $('hFeather').innerHTML=chips('feather');$('hSide').innerHTML=chips('side');
+  $('hFeather').innerHTML=chips('feather');$('hFeather').classList.add('c6');$('hSide').innerHTML=chips('side');
   const A=S.ask;
   if(!A){$('ask').hidden=true;return}
   $('ask').hidden=false;
-  const row=(kind,q)=>`<p>${q}</p><div class="colors">${COLORS.map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
+  const row=(kind,q)=>`<p>${q}</p><div class="colors${kind==='feather'?' c6':''}">${colorsOf(kind).map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
   $('ask').innerHTML=`<p style="color:var(--yel)">クレジットが41枚を超えていたら、精算ボタンで一度メダルを出してから打ち直してください（50枚を超えると払い出しが電子音で鳴らず、ベルを数えられません）。</p>`+(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
     (A.credit?'':`<p>今のクレジット（精算したら0）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askC" inputmode="numeric" min="0" max="50" placeholder="枚数" style="flex:1"><button type="button" data-ask="credit">合わせる</button></div>`)+
     (A.games?'':`<p>データカウンターの総ゲーム数（ずれていたら合わせる）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askG" inputmode="numeric" min="0" value="${esc(S.games)}" style="flex:1"><button type="button" data-ask="games">合わせる</button></div>`)+
@@ -812,8 +825,8 @@ function renderBanner(){
 }
 function renderSlots(){
   $('slots').innerHTML=SLOTS.concat(S.tpl.reg?['reg']:[]).map(k=>{const has=S.tpl[k]&&S.tpl[k].length;
-    return `<div class="slot"><div><b>${SLOTNAME[k]}</b><div class="st${has?' ok':''}">${has?'登録済み':'未登録'}</div></div>
-    <div>${has?`<button type="button" data-tdel="${k}">削除</button>`:''}</div>
+    return `<div class="slot"><div><b>${SLOTNAME[k]}</b><div class="st${has?' ok':''}">${has?`登録 ${has}/3回分${has<3?'（次に鳴ったときも押すと精度が上がります）':''}`:'未登録'}</div></div>
+    <div>${has?`<button type="button" data-tdel="${k}">全部消す</button>`:''}</div>
     <div class="row"><button type="button" data-treg="${k}" ${det?'':'disabled'}>今の音で登録</button>
     <label class="fbtn">ファイルから<input type="file" accept="audio/*,video/*" data-tfile="${k}"></label></div></div>`}).join('');
 }
@@ -844,7 +857,7 @@ function onGame(t,n){
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
   save();renderAll();
 }
-const H={near:(ty,s,loud)=>{if(S.cur)return;log(`登録音と少し似た音：${SLOTNAME[ty]}（一致度${s.toFixed(2)}・${loud?'しきい値'+S.tplThr+'に届かず':'音が小さいので無視'}）`);save();renderAll()},game:(t,n,inB)=>{gLev++;lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
+const H={near:(ty,s,loud,r3,lv)=>{if(S.cur)return;const db=r3!=null&&lv!=null?`・大きさ ${(r3-lv).toFixed(0)}dB（登録時との差）`:'';log(`登録音と少し似た音：${SLOTNAME[ty]}（一致度${s.toFixed(2)}${db}・${loud?'しきい値'+S.tplThr+'に届かず':'音が小さいので無視（となりの台かも）'}）`);save();renderAll()},game:(t,n,inB)=>{gLev++;lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
   match:(ty,t,s,inB)=>{log(`登録音が一致：${SLOTNAME[ty]}（一致度${s.toFixed(2)}）`);ty=SLOTTYPE[ty]||ty;if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
@@ -988,7 +1001,7 @@ $('ask').addEventListener('click',e=>{
   else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
     if(askDone())S.ask=null}
   else{const [k,col]=b.dataset.ask.split(':');act('ランプの色',()=>S.hint[k][col]++);S.ask[k]=true;tap();
-    const nm=COLORS.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
+    const nm=COLORS_ALL.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
     if(askDone())S.ask=null}
   save();renderAll();
 });
@@ -1044,19 +1057,19 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（G数・ボーナス回数も0になります）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
   const r=e.target.closest('[data-treg]'),d=e.target.closest('[data-tdel]');
-  if(r&&det){S.tpl[r.dataset.treg]=det.template();log(`${SLOTNAME[r.dataset.treg]}の音を登録`);save();renderAll()}
+  if(r&&det){const k=r.dataset.treg,X=S.tpl[k]||(S.tpl[k]=[]),en=det.template();X.push(en);if(X.length>3)X.shift();log(`${SLOTNAME[k]}の音を登録（${X.length}/3回分）`);toast(`${SLOTNAME[k]}を登録しました（${X.length}/3）`);save();renderAll()}
   if(d){delete S.tpl[d.dataset.tdel];save();renderAll()}
 });
 $('slots').addEventListener('change',async e=>{
   const inp=e.target.closest('[data-tfile]');if(!inp||!inp.files[0])return;
   const ty=inp.dataset.tfile;
   try{const {data,sr}=await decodeFile(inp.files[0]);const x=await extractAll(data,sr);
-    S.tpl[ty]=pickLoudest(x.frames.filter(o=>o.feat).map(o=>o.feat),tplLen(sr));log(`${SLOTNAME[ty]}の音をファイルから登録`);save();renderAll();analyzeFile()}
+    {const X=S.tpl[ty]||(S.tpl[ty]=[]);X.push({k:2,f:pickLoudest(x.frames.filter(o=>o.feat).map(o=>o.feat),tplLen(sr)),lv:null});if(X.length>3)X.shift()}log(`${SLOTNAME[ty]}の音をファイルから登録`);save();renderAll();analyzeFile()}
   catch(err){$('micMsg').textContent='登録用のファイルを読み込めませんでした。'}
 });
 let aT=0;
