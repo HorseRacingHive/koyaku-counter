@@ -1227,7 +1227,7 @@ $('dgOut').addEventListener('click',e=>{if(!e.target.closest('#dgApply')||!dgRes
       役が揃ったゲームにだけ繰り返し出てくる音を、その役の見本（テンプレート）にする
    5) 見本に十分近く、しかも数えない音よりはっきり近いときだけ数える（迷ったら数えない＝慎重側） */
 const LM=24,LMAXF=48,LHOP=512,LKEY='koyakuCounter.lrn2';
-const LP={act:9,gapF:6,maxF:190,minF:3,bgMin:0.2,sup:0.22,dup:0.06,marg:0.07,ratio:1.5,amb:0.8,tMin:0.08,tMax:0.24,quiet:8,hMin:10,gMin:3,roleCap:25,poolCap:400,evCap:10};
+const LP={act:9,gapF:6,maxF:190,minF:3,bgMin:0.2,sup:0.22,dup:0.06,marg:0.07,ratio:1.5,amb:0.8,tMin:0.08,tMax:0.15,quiet:6,negLv:6,hMin:10,gMin:3,roleCap:25,poolCap:400,evCap:10};
 let LX={g:[],h:[],hn:0,ac:0},lrn=null,lxId=1,lxMined=null;
 const lxDec=new WeakMap(),lxPair=new Map();
 function lxLoad(){try{localStorage.removeItem(KEY+'.le')}catch(e){}try{const o=JSON.parse(localStorage.getItem(LKEY)||'null');if(o&&o.g&&o.h)LX=Object.assign({hn:0,ac:0},o)}catch(e){}lxMined=null}
@@ -1244,7 +1244,7 @@ function lrnFrame(){const L=lrn,re=L.re,im=L.im,db=L.db;for(let i=0;i<N;i++){re[
   for(let k=L.k0-14;k<=L.k1+14&&k<N/2;k++)db[k]=10*Math.log10(re[k]*re[k]+im[k]*im[k]+1e-12);
   const v=new Float32Array(LM);for(let b=0;b<LM;b++){const [lo,hi]=L.bands[b];let s=0;for(let k=lo;k<=hi;k++)s+=re[k]*re[k]+im[k]*im[k];v[b]=10*Math.log10(s/(hi-lo+1)+1e-12)}
   if(!L.floor)L.floor=Float32Array.from(v);
-  const f=new Uint8Array(26);let mx=0;
+  const f=new Uint8Array(27);let mx=0,va=-99;for(let b=0;b<LM;b++)if(v[b]>va)va=v[b];f[26]=Math.max(0,Math.min(255,Math.round((va+60)*2)));
   for(let b=0;b<LM;b++){const e=Math.max(0,Math.min(63,v[b]-L.floor[b]-L.marg[b]));f[b]=Math.round(e*4);if(e>mx)mx=e}
   /* 一番強い音の高さ（放物線補間で細かく）と、その音が周りの周波数よりどれだけ飛び出しているか（純音度） */
   let pk=L.k0;for(let k=L.k0+1;k<=L.k1;k++)if(db[k]>db[pk])pk=k;
@@ -1259,18 +1259,20 @@ function lrnFrame(){const L=lrn,re=L.re,im=L.im,db=L.db;for(let i=0;i<N;i++){re[
   else if(L.cur){L.cur.fr.push(f);if(++L.cur.q>=LP.gapF)lrnEnd()}}
 function lrnEnd(){const L=lrn,c=L.cur;if(!c)return;L.cur=null;let fr=c.fr.slice(0,c.fr.length-c.q);if(fr.length<LP.minF)return;
   const ms=fr.length*LHOP/L.sr*1000,en=fr.reduce((s,f)=>{let m=0;for(let b=0;b<LM;b++)if(f[b]>m)m=f[b];return s+m},0);
-  while(fr.length>LMAXF){const o=[];for(let i=0;i<fr.length;i+=2){const x=fr[i],y=fr[i+1]||x,z=new Uint8Array(26);for(let b=0;b<LM;b++)z[b]=(x[b]+y[b]+1)>>1;const p=x[25]>=y[25]?x:y;z[24]=p[24];z[25]=p[25];o.push(z)}fr=o}
-  let s='';for(const f of fr)for(let i=0;i<26;i++)s+=String.fromCharCode(f[i]);
-  const ev={t:Math.round(c.t),u:Math.round(ms),d:btoa(s)};
+  while(fr.length>LMAXF){const o=[];for(let i=0;i<fr.length;i+=2){const x=fr[i],y=fr[i+1]||x,z=new Uint8Array(27);for(let b=0;b<LM;b++)z[b]=(x[b]+y[b]+1)>>1;z[26]=Math.max(x[26],y[26]);const p=x[25]>=y[25]?x:y;z[24]=p[24];z[25]=p[25];o.push(z)}fr=o}
+  let s='';for(const f of fr)for(let i=0;i<27;i++)s+=String.fromCharCode(f[i]);
+  const ev={t:Math.round(c.t),u:Math.round(ms),d:btoa(s),f:27};
   if(L.t<L.negUntil){lxPool(ev);L.negN++;return}
   ev.en=en;L.ev.push(ev);if(L.ev.length>LP.evCap){let j=0;L.ev.forEach((e,i)=>{if(e.en<L.ev[j].en)j=i});L.ev.splice(j,1)}}
 /* 保存した出来事を照合用の形に戻す（フレームごとの音色ベクトルは長さ1に正規化：マイクの距離で音量が変わっても音色で比べる） */
-function lxE(o){let e=lxDec.get(o);if(e)return e;const b=atob(o.d),n=b.length/26|0,S=new Float32Array(n*LM),E=new Float32Array(n),P=new Float32Array(n),sm=new Float32Array(LM);let tn=0,ps=0;
-  for(let i=0;i<n;i++){let s2=0,mx=0;for(let k=0;k<LM;k++){const x=b.charCodeAt(i*26+k)/4;S[i*LM+k]=x;s2+=x*x;if(x>mx)mx=x}E[i]=mx;
+function lxE(o){let e=lxDec.get(o);if(e)return e;const W=o.f||26,b=atob(o.d),n=b.length/W|0,A=[],S=new Float32Array(n*LM),E=new Float32Array(n),P=new Float32Array(n),sm=new Float32Array(LM);let tn=0,ps=0;
+  for(let i=0;i<n;i++){let s2=0,mx=0;for(let k=0;k<LM;k++){const x=b.charCodeAt(i*W+k)/4;S[i*LM+k]=x;s2+=x*x;if(x>mx)mx=x}E[i]=mx;
     const nr=Math.sqrt(s2)||1;for(let k=0;k<LM;k++){S[i*LM+k]/=nr;sm[k]+=S[i*LM+k]*mx}
-    const q=b.charCodeAt(i*26+24),ton=b.charCodeAt(i*26+25)/4;if(ton>=8&&mx>=4){P[i]=q/3;tn++;ps+=q/3}else P[i]=NaN}
+    if(W>26&&mx>=4)A.push(b.charCodeAt(i*W+26)/2-60);const q=b.charCodeAt(i*W+24),ton=b.charCodeAt(i*W+25)/4;if(ton>=8&&mx>=4){P[i]=q/3;tn++;ps+=q/3}else P[i]=NaN}
   let nr=0;for(let k=0;k<LM;k++)nr+=sm[k]*sm[k];nr=Math.sqrt(nr)||1;for(let k=0;k<LM;k++)sm[k]/=nr;
-  let pk=0;for(let i=0;i<n;i++)if(E[i]>pk)pk=E[i];
+  /* 音の大きさ＝鳴っているフレームの真ん中の値（自分の台のリール停止と隣の台の音がくっついても、隣の音の小ささで測れる） */
+  /* 新しい保存形式ではマイクに届いた絶対的な大きさで測る（騒音の基準が動いても、隣の台の音は自分の台より必ず小さい） */
+  const ae=(A.length?A:Array.from(E).filter(x=>x>=4)).sort((x,y)=>x-y),pk=ae.length?ae[ae.length>>1]:0;
   e={id:lxId++,o,t:o.t,dur:Math.max(20,o.u),n,S,E,P,sm,pk,tf:tn/Math.max(1,n),mp:tn?ps/tn:NaN};lxDec.set(o,e);return e}
 const lxHz=e=>e.mp===e.mp?Math.round(200*Math.pow(2,e.mp/12)):null;
 /* フレームどうしの違い：音色50%・高さ40%（半音3つ以上違えば完全に別の音）・大きさ10% */
@@ -1286,35 +1288,44 @@ function lxDtw(a,b,sub){const n=a.n,m=b.n,w=sub?m:Math.max(3,Math.round(0.15*Mat
     for(let j=j0;j<=j1;j++){const d=lxFd(a,i-1,b,j-1);let D=pD[j-1]+2*d,Lq=pL[j-1]+2;const v=pD[j]+d,h=cD[j-1]+d;
       if(v<D){D=v;Lq=pL[j]+1}if(h<D){D=h;Lq=cL[j-1]+1}cD[j]=D;cL[j]=Lq}
     [pD,cD]=[cD,pD];[pL,cL]=[cL,pL]}
-  if(!sub)return pD[m]/(n+m);let best=9;for(let j=1;j<=m;j++)if(pL[j]>0)best=Math.min(best,pD[j]/pL[j]);return best}
+  if(!sub)return pD[m]/(n+m);return pL[m]>0?pD[m]/pL[m]:9}  // 始まりだけ自由（前にリール停止音がくっついてもよい）、終わりはそろえる（ベルの前半6回がスイカに似ていても一致にしない）
 /* 照合の向き：lxIn(a,b)＝「aの音がbの中にまるごと入っている」度合い。
    短い音が長い音の一部と似ているだけでは同じ音とみなさない（例：ベット音の「ピッ」がベルの「ピピピ…」の一部に似ていても、ベルはベット音ではない） */
 function lxFull(a,b){if(a===b)return 0;const key=a.id<b.id?a.id*4194304+b.id:b.id*4194304+a.id;let d=lxPair.get(key);if(d!==undefined)return d;
   d=lxDtw(a,b,false)+Math.min(0.4,0.5*Math.abs(Math.log(a.dur/b.dur)));if(lxPair.size>300000)lxPair.clear();lxPair.set(key,d);return d}
-function lxIn(a,b){let d=lxFull(a,b);if(a.dur*1.4<b.dur){const key=-(a.id*4194304+b.id);let s=lxPair.get(key);if(s===undefined){s=lxDtw(a,b,true)+0.25*(1-a.dur/b.dur);lxPair.set(key,s)}d=Math.min(d,s)}return d}
+function lxIn(a,b){let d=lxFull(a,b);if(a.dur*1.4<b.dur){const key=-(a.id*4194304+b.id);let s=lxPair.get(key);if(s===undefined){s=lxDtw(a,b,true)+0.15*(1-a.dur/b.dur);lxPair.set(key,s)}d=Math.min(d,s)}return d}
 const LXD={full:lxFull,in:lxIn,has:(e,x)=>lxIn(x,e),sym:(e,x)=>Math.min(lxIn(e,x),lxIn(x,e))};
 /* 下ごしらえの粗い比較（DTWは重いので、近そうなものだけDTWする） */
 function lxSd(a,b){let c=0;for(let k=0;k<LM;k++)c+=a.sm[k]*b.sm[k];let d=1-c+0.3*Math.abs(a.tf-b.tf)+0.1*Math.abs(Math.log(a.dur/b.dur));if(a.tf>0.3&&b.tf>0.3)d+=Math.min(Math.abs(a.mp-b.mp),12)/24;return d}
 function lxNear(e,pool,k,mode){const f=LXD[mode];let best={d:9,x:null};if(!pool.length)return best;
   const c=pool.map(x=>[lxSd(e,x),x]);c.sort((p,q)=>p[0]-q[0]);for(let i=0;i<Math.min(k,c.length);i++){const d=f(e,c[i][1]);if(d<best.d)best={d,x:c[i][1]}}return best}
 const lxH=()=>LX.h.map(lxE);
+/* 同じ機種が並ぶホールでは、隣の台の役の音がハズレのゲーム中に小さく聞こえる。それを「数えない音」と比べると自分の台の役の音まで消えてしまうので、
+   数えない音と比べるのは、同じくらい以上の大きさ（自分の台の音）のものだけにする */
+const lxHl=(H,e)=>H.filter(h=>h.pk>=e.pk-LP.negLv);
 /* 数えない音として覚える（ほぼ同じ音がもうあれば、新しく足さずに回数だけ増やす） */
-function lxPool(o){const e=lxE(o),r=lxNear(e,lxH(),8,'full');LX.ac++;if(r.x&&r.d<LP.dup){r.x.o.c=(r.x.o.c||1)+1;r.x.o.a=LX.ac;return}
+function lxPool(o){const e=lxE(o),r=lxNear(e,lxH().filter(h=>Math.abs(h.pk-e.pk)<4),8,'full');LX.ac++;if(r.x&&r.d<LP.dup){r.x.o.c=(r.x.o.c||1)+1;r.x.o.a=LX.ac;return}
   o.c=1;o.a=LX.ac;delete o.en;LX.h.push(o);if(LX.h.length>LP.poolCap){let j=0;LX.h.forEach((x,i)=>{if(x.a<LX.h[j].a)j=i});LX.h.splice(j,1)}lxMined=null}
 function lxAdd(role,g){if(role==='__none'){for(const o of g.ev)lxPool(o);LX.hn++}
-  else{LX.g.push({k:role,ev:g.ev.map(o=>({t:o.t,u:o.u,d:o.d}))});const G=LX.g.filter(x=>x.k===role);if(G.length>LP.roleCap)LX.g.splice(LX.g.indexOf(G[0]),1)}
+  else{LX.g.push({k:role,ev:g.ev.map(o=>({t:o.t,u:o.u,d:o.d,f:o.f}))});const G=LX.g.filter(x=>x.k===role);if(G.length>LP.roleCap)LX.g.splice(LX.g.indexOf(G[0]),1)}
   lxMined=null;lxSave();renderLearn()}
 /* 役ごとの見本づくり：その役のゲームの音のうち、①数えない音に似ていない ②その役の別のゲームにも出てくる 音だけを残す */
 function lxMine(){if(lxMined)return lxMined;const H=lxH(),roles={};
   for(const r of S.roles){const name=r.name,G=LX.g.filter(g=>g.k===name);roles[name]={n:G.length,tp:[],T:0};if(G.length<LP.gMin)continue;
-    const cand=new Map();for(const g of G){const cs=[];for(const o of g.ev){const e=lxE(o),bg=lxNear(e,H,20,'in').d;if(bg>LP.bgMin)cs.push({e,bg})}cand.set(g,cs)}
+    const cand=new Map();for(const g of G){const cs=[],ge=g.ev.map(lxE);for(const o of g.ev){const e=lxE(o),bg=lxNear(e,lxHl(H,e),20,'in').d;if(bg>LP.bgMin)cs.push({e,bg,an:lxAnc(e,ge)})}cand.set(g,cs)}
     const tp=[];for(const [g,cs] of cand)for(const c of cs){let s=0;const near=[];
       for(const [g2,cs2] of cand){if(g2===g||!cs2.length)continue;const r2=lxNear(c.e,cs2.map(x=>x.e),6,'sym');if(r2.d<LP.sup){s++;near.push(r2.d)}}
-      if(s>=Math.max(1,Math.ceil((G.length-1)*0.3)))tp.push({e:c.e,s,bg:c.bg,nn:Math.min(...near)})}
+      if(s>=Math.max(1,Math.ceil((G.length-1)*0.3)))tp.push({e:c.e,s,bg:c.bg,an:c.an,nn:Math.min(...near)})}
+    /* 騒音で途中が切れた音のかけらは見本にしない（その役のいつもの長さに近いものだけ残す） */
+    if(tp.length>=3){const ds=tp.map(x=>x.e.dur).sort((a,b)=>a-b),md=ds[ds.length>>1];for(let i=tp.length-1;i>=0;i--)if(Math.abs(Math.log(tp[i].e.dur/md))>0.35)tp.splice(i,1)}
     const nn=tp.map(x=>x.nn).sort((a,b)=>a-b),med=nn.length?nn[nn.length>>1]:0;
     const lv=tp.map(x=>x.e.pk).sort((a,b)=>a-b);
-    roles[name]={n:G.length,tp,T:Math.max(LP.tMin,Math.min(LP.tMax,med*1.5+0.03)),lv:lv.length?lv[lv.length>>1]:0}}
+    const ts=tp.map(x=>x.e.t).sort((a,b)=>a-b),an=tp.filter(x=>x.an!==null),ag=an.map(x=>x.an).sort((a,b)=>a-b);
+    roles[name]={n:G.length,tp,T:Math.max(LP.tMin,Math.min(LP.tMax,med*1.5+0.03)),lv:lv.length?lv[lv.length>>1]:0,
+      t0:ts.length?ts[0]-700:0,t1:ts.length?ts[ts.length-1]+1200:1e9,needAn:tp.length>=3&&an.length>=tp.length*0.7,ag:ag.length?ag[ag.length-1]+150:0}}
   return lxMined={roles}}
+/* 自分の台の合図：役の音のすぐ前（0.6秒以内）に、同じくらい大きい別の音（自分の台の第3リール停止など）があるか。あれば間の時間(ms)、なければnull */
+function lxAnc(e,ge){let best=null;for(const a of ge){if(a===e||a.t>=e.t)continue;const gap=e.t-(a.t+a.dur);if(gap<=600&&a.pk>=e.pk-6&&(best===null||gap<best))best=Math.max(0,gap)}return best}
 function lrnLever(){const L=lrn;if(!L)return;lrnEnd();
   if(L.t-L.start>=2500&&!S.cur){const g={gid:L.gid,ev:L.ev,lab:L.label[L.gid]||null};L.recent.push(g);if(L.recent.length>6)L.recent.shift();
     if(g.lab)lxAdd(g.lab,g);else{L.pend=g;setTimeout(()=>{if(g.lab||S.cur)return;if(S.learnMode)lxAdd('__none',g);else lrnPredict(g)},1300)}}
@@ -1323,10 +1334,12 @@ function lrnLabel(role){const L=lrn;if(!L||S.cur)return;
   if(L.t-L.start<1200&&L.pend&&!L.pend.lab){L.pend.lab=role;lxAdd(role,L.pend)}else L.label[L.gid]=role}
 function lrnFix(L,to){const g=lrn&&lrn.recent.find(x=>x.gid===L.gid);if(!g)return;lxAdd(to,g);log(`このゲームの音を${to==='__none'?'数えない音':to+'の見本'}として覚え直した`)}
 function lxDesc(e){const hz=lxHz(e);return `${hz&&e.tf>0.3?'約'+hz+'Hz・':'雑音っぽい音・'}${(e.dur/1000).toFixed(2)}秒`}
-function lxJudge(g){const M=lxMine(),H=lxH(),ok=[],near=[];
-  for(const o of g.ev){const e=lxE(o);let bg=null;
-    for(const name in M.roles){const R=M.roles[name];if(!R.tp.length||e.pk<R.lv-LP.quiet)continue;/* 覚えたときより大幅に小さい音＝周りの台の音なので比べない */const r=lxNear(e,R.tp.map(x=>x.e),12,'has');if(r.d>R.T*1.5)continue;
-      if(bg===null)bg=lxNear(e,H,25,'in').d;const c={name,d:r.d,bg,T:R.T,e,conf:bg/(r.d+0.02)};
+function lxJudge(g){const M=lxMine(),H=lxH(),ok=[],near=[],ge=g.ev.map(lxE);
+  for(const o of g.ev){const e=lxE(o);let bg=null,an;
+    for(const name in M.roles){const R=M.roles[name];if(!R.tp.length||e.pk<R.lv-LP.quiet)continue;
+      /* 自分の台のタイミングか：レバーから覚えた範囲の時間内で、見本と同じように自分の台の音（リール停止）の直後に鳴ったものだけ */
+      if(e.t<R.t0||e.t>R.t1)continue;if(R.needAn){if(an===undefined)an=lxAnc(e,ge);if(an===null||an>R.ag)continue}/* 覚えたときより大幅に小さい音＝周りの台の音なので比べない */const r=lxNear(e,R.tp.map(x=>x.e),12,'has');if(r.d>R.T*1.5)continue;
+      if(bg===null)bg=lxNear(e,lxHl(H,e),25,'in').d;const c={name,d:r.d,bg,T:R.T,e,conf:bg/(r.d+0.02)};
       (r.d<=R.T&&bg>=r.d+LP.marg&&bg>=r.d*LP.ratio?ok:near).push(c)}}
   const best={};for(const c of ok)if(!best[c.name]||c.conf>best[c.name].conf)best[c.name]=c;
   const bs=Object.values(best).sort((a,b)=>b.conf-a.conf);
