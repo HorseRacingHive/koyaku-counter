@@ -1322,7 +1322,7 @@ $('dgOut').addEventListener('click',e=>{if(!e.target.closest('#dgApply')||!dgRes
    4) ハズレのゲームの音（リール停止・レバー・ベット・メダル投入など）は「数えない音」として覚え、
       役が揃ったゲームにだけ繰り返し出てくる音を、その役の見本（テンプレート）にする
    5) 見本に十分近く、しかも数えない音よりはっきり近いときだけ数える（迷ったら数えない＝慎重側） */
-const LM=24,LMAXF=48,LHOP=512,LKEY='koyakuCounter.lrn2';
+const LM=24,LMAXF=96,LHOP=512,LKEY='koyakuCounter.lrn2';
 const LP={act:9,gapF:6,maxF:190,minF:3,bgMin:0.2,sup:0.22,dup:0.06,marg:0.07,ratio:1.5,amb:0.8,tMin:0.08,tMax:0.15,quiet:6,negLv:6,hMin:10,gMin:3,roleCap:25,poolCap:400,evCap:10};
 let LX={g:[],h:[],hn:0,ac:0},lrn=null,lxId=1,lxMined=null;
 const lxDec=new WeakMap(),lxPair=new Map();
@@ -1361,7 +1361,10 @@ function lrnEnd(){const L=lrn,c=L.cur;if(!c)return;L.cur=null;let fr=c.fr.slice(
   if(L.t<L.negUntil){lxPool(ev);L.negN++;return}
   ev.en=en;L.ev.push(ev);if(L.ev.length>LP.evCap){let j=0;L.ev.forEach((e,i)=>{if(e.en<L.ev[j].en)j=i});L.ev.splice(j,1)}}
 /* 保存した出来事を照合用の形に戻す（フレームごとの音色ベクトルは長さ1に正規化：マイクの距離で音量が変わっても音色で比べる） */
-function lxE(o){let e=lxDec.get(o);if(e)return e;const W=o.f||26,b=atob(o.d),n=b.length/W|0,A=[],S=new Float32Array(n*LM),E=new Float32Array(n),P=new Float32Array(n),sm=new Float32Array(LM);let tn=0,ps=0;
+function lxE(o){let e=lxDec.get(o);if(e)return e;const W=o.f||26;let b=atob(o.d),n=b.length/W|0;
+  /* 長い音は保存のときにフレームをまとめているので、約10msごとに戻してから比べる（長さの違う音どうしでも同じ細かさで比べる） */
+  {const f=Math.max(1,Math.round(o.u/Math.max(1,n)/10.67));if(f>1){let bb='';for(let i=0;i<n;i++)bb+=b.substr(i*W,W).repeat(f);b=bb;n*=f}}
+  const A=[],S=new Float32Array(n*LM),E=new Float32Array(n),P=new Float32Array(n),sm=new Float32Array(LM);let tn=0,ps=0;
   for(let i=0;i<n;i++){let s2=0,mx=0;for(let k=0;k<LM;k++){const x=b.charCodeAt(i*W+k)/4;S[i*LM+k]=x;s2+=x*x;if(x>mx)mx=x}E[i]=mx;
     const nr=Math.sqrt(s2)||1;for(let k=0;k<LM;k++){S[i*LM+k]/=nr;sm[k]+=S[i*LM+k]*mx}
     if(W>26&&mx>=4)A.push(b.charCodeAt(i*W+26)/2-60);const q=b.charCodeAt(i*W+24),ton=b.charCodeAt(i*W+25)/4;if(ton>=8&&mx>=4){P[i]=q/3;tn++;ps+=q/3}else P[i]=NaN}
@@ -1369,7 +1372,15 @@ function lxE(o){let e=lxDec.get(o);if(e)return e;const W=o.f||26,b=atob(o.d),n=b
   /* 音の大きさ＝鳴っているフレームの真ん中の値（自分の台のリール停止と隣の台の音がくっついても、隣の音の小ささで測れる） */
   /* 新しい保存形式ではマイクに届いた絶対的な大きさで測る（騒音の基準が動いても、隣の台の音は自分の台より必ず小さい） */
   const ae=(A.length?A:Array.from(E).filter(x=>x>=4)).sort((x,y)=>x-y),pk=ae.length?ae[ae.length>>1]:0;
-  e={id:lxId++,o,t:o.t,dur:Math.max(20,o.u),n,S,E,P,sm,pk,tf:tn/Math.max(1,n),mp:tn?ps/tn:NaN};lxDec.set(o,e);return e}
+  e={id:lxId++,o,t:o.t,dur:Math.max(20,o.u),n,S,E,P,sm,pk,tf:tn/Math.max(1,n),mp:tn?ps/tn:NaN};lxSegs(e);lxDec.set(o,e);return e}
+/* 「ピッ」の数：鳴っているフレームのかたまりを数える（ベル9・スイカ6・チェリー2回のような払い出し音の回数） */
+function lxSegs(e){const sg=[];let st=-1,mx=0;for(let i=0;i<e.n;i++)if(e.E[i]>mx)mx=e.E[i];const th=Math.max(4,mx-10);for(let i=0;i<=e.n;i++){const on=i<e.n&&e.E[i]>=th;if(on&&st<0)st=i;if(!on&&st>=0){sg.push([st,i-1]);st=-1}}e.segs=sg;e.np=sg.length}
+/* 見本の前半だけを切り出した新しい見本（ベルの見本から「最初の6回＝スイカ」「最初の2回＝チェリー」を作る） */
+function lxSlice(e,nf){const S2=e.S.slice(0,nf*LM),E2=e.E.slice(0,nf),P2=e.P.slice(0,nf),sm=new Float32Array(LM);let tn=0,ps=0;
+  for(let i=0;i<nf;i++){for(let k=0;k<LM;k++)sm[k]+=S2[i*LM+k]*E2[i];if(P2[i]===P2[i]){tn++;ps+=P2[i]}}
+  let nr=0;for(let k=0;k<LM;k++)nr+=sm[k]*sm[k];nr=Math.sqrt(nr)||1;for(let k=0;k<LM;k++)sm[k]/=nr;
+  const x={id:lxId++,o:null,t:e.t,dur:Math.max(20,e.dur*nf/e.n),n:nf,S:S2,E:E2,P:P2,sm,pk:e.pk,tf:tn/nf,mp:tn?ps/tn:NaN,derived:true};lxSegs(x);return x}
+const lxPipOk=(t,q)=>t.np<=3?q.np===t.np:Math.abs(q.np-t.np)<=1;  // 短い音（チェリーなど）は回数がぴったりのときだけ
 const lxHz=e=>e.mp===e.mp?Math.round(200*Math.pow(2,e.mp/12)):null;
 /* フレームどうしの違い：音色50%・高さ40%（半音3つ以上違えば完全に別の音）・大きさ10% */
 function lxFd(a,i,b,j){const ea=a.E[i],eb=b.E[j];if(ea<4&&eb<4)return 0;if(ea<4||eb<4)return 1;
@@ -1419,6 +1430,13 @@ function lxMine(){if(lxMined)return lxMined;const H=lxH(),roles={};
     const ts=tp.map(x=>x.e.t).sort((a,b)=>a-b),an=tp.filter(x=>x.an!==null),ag=an.map(x=>x.an).sort((a,b)=>a-b);
     roles[name]={n:G.length,tp,T:Math.max(LP.tMin,Math.min(LP.tMax,med*1.5+0.03)),lv:lv.length?lv[lv.length>>1]:0,
       t0:ts.length?ts[0]-700:0,t1:ts.length?ts[ts.length-1]+1200:1e9,needAn:tp.length>=3&&an.length>=tp.length*0.7,ag:ag.length?ag[ag.length-1]+150:0}}
+  /* めったに来ない役（スイカ・チェリー）は、まだ覚えていなくても、ベルの見本の前半を切り出して見本にする
+     （払い出しの「ピッ」はどの役も同じ音で、回数だけが違うため。実際に覚えたら、そちらを使う） */
+  const top=S.roles.filter(r=>+r.n>0).reduce((a,r)=>!a||+r.n>+a.n?r:a,null),RB=top&&roles[top.name];
+  if(RB&&RB.tp.length)for(const r of S.roles){const k=+r.n,R=roles[r.name];if(!(k>0)||r===top||R.tp.length)continue;
+    const drop=+top.n-k,tp=[];
+    for(const t of RB.tp){const e=t.e;if(e.np<+top.n||e.np>+top.n+1)continue;const cut=e.segs[e.np-drop-1];if(!cut)continue;const x=lxSlice(e,Math.min(e.n,cut[1]+2));tp.push({e:x,s:t.s,bg:t.bg,an:t.an,nn:0,derived:true})}
+    if(tp.length)roles[r.name]=Object.assign({},RB,{n:R.n,tp,T:Math.min(0.1,RB.T+0.02),derived:true})}
   return lxMined={roles}}
 /* 自分の台の合図：役の音のすぐ前（0.6秒以内）に、同じくらい大きい別の音（自分の台の第3リール停止など）があるか。あれば間の時間(ms)、なければnull */
 function lxAnc(e,ge){let best=null;for(const a of ge){if(a===e||a.t>=e.t)continue;const gap=e.t-(a.t+a.dur);if(gap<=600&&a.pk>=e.pk-6&&(best===null||gap<best))best=Math.max(0,gap)}return best}
@@ -1434,9 +1452,10 @@ function lxJudge(g){const M=lxMine(),H=lxH(),ok=[],near=[],ge=g.ev.map(lxE);
   for(const o of g.ev){const e=lxE(o);let bg=null,an;
     for(const name in M.roles){const R=M.roles[name];if(!R.tp.length||e.pk<R.lv-LP.quiet)continue;
       /* 自分の台のタイミングか：レバーから覚えた範囲の時間内で、見本と同じように自分の台の音（リール停止）の直後に鳴ったものだけ */
-      if(e.t<R.t0||e.t>R.t1)continue;if(R.needAn){if(an===undefined)an=lxAnc(e,ge);if(an===null||an>R.ag)continue}/* 覚えたときより大幅に小さい音＝周りの台の音なので比べない */const r=lxNear(e,R.tp.map(x=>x.e),12,'has');if(r.d>R.T*1.5)continue;
+      if(e.t<R.t0||e.t>R.t1)continue;if(R.needAn){if(an===undefined)an=lxAnc(e,ge);if(an===null||an>R.ag)continue}/* 覚えたときより大幅に小さい音＝周りの台の音なので比べない */const pool=R.tp.map(x=>x.e).filter(x=>lxPipOk(x,e));if(!pool.length)continue;const r=lxNear(e,pool,12,'has');if(r.d>R.T*1.5)continue;
       if(bg===null)bg=lxNear(e,lxHl(H,e),25,'in').d;const c={name,d:r.d,bg,T:R.T,e,conf:bg/(r.d+0.02)};
-      (r.d<=R.T&&bg>=r.d+LP.marg&&bg>=r.d*LP.ratio?ok:near).push(c)}}
+      const sh=r.x&&r.x.dur<300;  // 短い音は似た音が多いので、数えない音とさらにはっきり離れているときだけ
+      (r.d<=R.T&&bg>=r.d+(sh?0.12:LP.marg)&&bg>=r.d*(sh?2:LP.ratio)?ok:near).push(c)}}
   const best={};for(const c of ok)if(!best[c.name]||c.conf>best[c.name].conf)best[c.name]=c;
   const bs=Object.values(best).sort((a,b)=>b.conf-a.conf);
   if(bs.length>1&&bs[1].conf>=bs[0].conf*LP.amb)return{amb:bs.slice(0,2)};
@@ -1456,6 +1475,7 @@ function renderLearn(){
   const M=LX.hn>=LP.hMin?lxMined:null;
   if(LX.hn>=LP.hMin&&!M&&!lxMT)lxMT=setTimeout(()=>{lxMT=0;try{lxMine()}catch(e){}renderLearn()},60);
   const parts=S.roles.map(r=>{const n=LX.g.filter(g=>g.k===r.name).length,R=M&&M.roles[r.name];
+    if(R&&R.derived&&R.tp.length)return `${r.name} ${n}ゲーム（ベルの見本から作った音で数え中・${lxDesc(R.tp[0].e)}）`;
     if(n<LP.gMin)return `${r.name} ${n}ゲーム（あと${LP.gMin-n}）`;
     if(!R)return `${r.name} ${n}ゲーム`;
     if(!R.tp.length)return `${r.name} ${n}ゲーム（決め手の音がまだ見つからない）`;
