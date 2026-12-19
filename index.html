@@ -198,6 +198,27 @@ input[type=file]{font-size:15px;width:100%}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:600px){#board{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#guide{position:fixed;inset:0;z-index:40;background:rgba(5,6,10,.82);display:flex;align-items:flex-end;justify-content:center;padding:0 0 var(--sab)}
+#guide[hidden]{display:none}
+#guide .gbox{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:16px 18px 18px;box-shadow:0 -16px 50px rgba(0,0,0,.6)}
+#guide .gtop{display:flex;align-items:center;justify-content:space-between;color:var(--mute);font-size:13px}
+#guide .gtop button{background:none;border:0;color:var(--mute);font:inherit;padding:6px}
+#guide .gdots{display:flex;gap:6px;margin:6px 0 12px}
+#guide .gdots i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+#guide .gdots i.on{background:var(--grn)}#guide .gdots i.now{background:var(--yel)}
+#guide h3{margin:0 0 8px;font-size:21px}
+#guide p,#guide li{font-size:15px;line-height:1.65}
+#guide ol{padding-left:20px;margin:6px 0}
+#guide .gchk{margin:12px 0;padding:10px 12px;border-radius:12px;background:var(--card2);font-weight:700}
+#guide .gchk.ok{color:var(--grn);border:1px solid var(--grn)}#guide .gchk.wait{color:var(--yel);border:1px solid #5a4a12}
+#guide .gmeter{height:14px;border-radius:7px;background:var(--card2);overflow:hidden;margin:8px 0 2px}
+#guide .gmeter b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--grn),var(--yel),var(--red));transition:width .1s}
+#guide .gact{width:100%;margin:6px 0;padding:14px;border-radius:14px;border:0;background:var(--yel);color:#111;font:inherit;font-weight:800;font-size:16px}
+#guide .gact.sub{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+#guide .gnav{display:flex;gap:10px;margin-top:14px}
+#guide .gnav button{flex:1;padding:13px;border-radius:14px;font:inherit;font-weight:700;border:1px solid var(--line);background:var(--card2);color:var(--ink)}
+#guide .gnav #gNext{flex:2;background:var(--grn);color:#062;border:0}
+#guide .gtip{font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -280,6 +301,7 @@ input[type=file]{font-size:15px;width:100%}
 </section>
 
 <section data-panel="set" hidden>
+  <button type="button" id="guideBtn" style="width:100%;margin:4px 0 12px">はじめての設定ガイド</button>
   <h2>ワンタッチ診断</h2>
   <p class="mute">スマホを打つときと同じ場所（下皿）に置き、マイク開始中にボタンを押して1分ほど普通に打ってください。周りの騒音、レバー音、払い出しの電子音の高さと大きさ、メダルが下皿に出ていないかを測って、設定を合わせます。ベルが揃ったら黄色いボタンを押してください。押したタイミングの近くにある音から、払い出しの電子音の高さと大きさを正確に測ります。</p>
   <div class="row"><button type="button" id="dgMic" style="flex:1 1 auto" disabled>診断を始める（1分）</button><button type="button" id="dgFile" style="flex:1 1 auto" disabled>録音ファイルで診断</button></div>
@@ -425,6 +447,14 @@ input[type=file]{font-size:15px;width:100%}
 </div>
 
 <div class="ask" id="ask" hidden></div>
+<div id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="gTitle">
+  <div class="gbox">
+    <div class="gtop"><span id="gStep"></span><button type="button" id="gClose">あとで（設定から再開できます）</button></div>
+    <div class="gdots" id="gDots"></div>
+    <div id="gBody"></div>
+    <div class="gnav"><button type="button" id="gBack">戻る</button><button type="button" id="gNext">次へ</button></div>
+  </div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="dark" hidden><i class="dm" id="dMic"></i><div class="dg" id="dG">0G</div><div class="ds" id="dS"></div><div class="dc" id="dC"></div><div class="dh">マイクは聞き取ったままです<br>画面を2回タップで戻ります</div></div>
 <nav id="tabs" aria-label="画面の切り替え">
@@ -814,7 +844,7 @@ function onGame(t,n){
   const f=$('gflash');f.textContent='+'+n+'G';f.style.opacity=1;clearTimeout(onGame.t);onGame.t=setTimeout(()=>f.style.opacity=0,700);
   save();renderAll();
 }
-const H={near:(ty,s,loud)=>{if(S.cur)return;log(`登録音と少し似た音：${SLOTNAME[ty]}（一致度${s.toFixed(2)}・${loud?'しきい値'+S.tplThr+'に届かず':'音が小さいので無視'}）`);save();renderAll()},game:(t,n,inB)=>{lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
+const H={near:(ty,s,loud)=>{if(S.cur)return;log(`登録音と少し似た音：${SLOTNAME[ty]}（一致度${s.toFixed(2)}・${loud?'しきい値'+S.tplThr+'に届かず':'音が小さいので無視'}）`);save();renderAll()},game:(t,n,inB)=>{gLev++;lrnLever();onGame(t,n,inB)},burst:onBurst,bstart:onBonusStart,bend:onBonusEnd,tickB:onBonusTick,
   match:(ty,t,s,inB)=>{log(`登録音が一致：${SLOTNAME[ty]}（一致度${s.toFixed(2)}）`);ty=SLOTTYPE[ty]||ty;if(ty==='prem'){setType('prem');if(!inB)det.setBonus(true,'tpl',null);return}
     if(inB||S.cur)setType(ty);else det.setBonus(true,'tpl',ty)}};
 async function start(){
@@ -1239,7 +1269,7 @@ function lrnInit(sr){const bw=sr/N,top=Math.min(10000,sr/2-bw),k0=Math.max(2,Mat
   const marg=bands.map(([lo,hi])=>2.5*5.6/Math.sqrt(hi-lo+1));
   lrn={sr,bw,k0,k1,bands,bandOf,marg,ring:new Float32Array(N),w:0,cnt:0,re:new Float32Array(N),im:new Float32Array(N),db:new Float32Array(N/2),floor:null,
     cur:null,ev:[],t:0,start:0,gid:0,label:{},pend:null,recent:[],negUntil:0,negN:0}}
-function lrnFeed(x){const L=lrn;if(!L)return;for(let i=0;i<x.length;i++){L.ring[L.w]=x[i];L.w=(L.w+1)%N;if(++L.cnt===LHOP){L.cnt=0;lrnFrame()}}}
+function lrnFeed(x){let q=0;for(let i=0;i<x.length;i++)q+=x[i]*x[i];gLv=10*Math.log10(q/x.length+1e-12);if(gLv>gPk)gPk=gLv;const L=lrn;if(!L)return;for(let i=0;i<x.length;i++){L.ring[L.w]=x[i];L.w=(L.w+1)%N;if(++L.cnt===LHOP){L.cnt=0;lrnFrame()}}}
 function lrnFrame(){const L=lrn,re=L.re,im=L.im,db=L.db;for(let i=0;i<N;i++){re[i]=L.ring[(L.w+i)%N]*HANN[i];im[i]=0}fft(re,im);
   for(let k=L.k0-14;k<=L.k1+14&&k<N/2;k++)db[k]=10*Math.log10(re[k]*re[k]+im[k]*im[k]+1e-12);
   const v=new Float32Array(LM);for(let b=0;b<LM;b++){const [lo,hi]=L.bands[b];let s=0;for(let k=lo;k<=hi;k++)s+=re[k]*re[k]+im[k]*im[k];v[b]=10*Math.log10(s/(hi-lo+1)+1e-12)}
@@ -1373,7 +1403,60 @@ $('lxClear').addEventListener('click',()=>{const b=$('lxClear');if(b.dataset.c){
 $('lxNeg').addEventListener('click',()=>{if(!lrn||lrn.t<lrn.negUntil)return;lrn.negUntil=lrn.t+15000;lrn.negN=0;const b=$('lxNeg'),t0=Date.now();
   const tick=()=>{const s=15-Math.floor((Date.now()-t0)/1000);if(s>0){b.textContent=`覚えています… あと${s}秒`;setTimeout(tick,250);return}
     b.textContent='数えない音を覚えさせる（15秒）';lxMined=null;lxSave();renderLearn();toast(`数えない音を${lrn.negN}個覚えました`);log(`数えない音（メダル投入・ベットなど）を${lrn.negN}個覚えた`);save();renderAll()};tick()});
-function boot(d){load(d);lxLoad();syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
+/* ===== はじめての設定ガイド：1画面に1つの作業、できたかどうかをその場で確かめてから次へ進む ===== */
+let gLev=0,gLv=-120,gPk=-120,gT=0;
+const GS=[
+ {t:'はじめに',h:()=>`<h3 id="gTitle">はじめての設定（約5分）</h3><p>このアプリは台の音を聞いて、小役を自動で数えます。うまく数えるために、次の順に準備します。</p>
+   <ol><li>イヤホンのマイクをつなぐ</li><li>マイクの置き場所を決めて、レバーの音を確かめる</li><li>クレジットを41枚以下にする</li><li>メダル投入・ベットの音を「数えない音」として覚えさせる</li><li>役を覚えさせる（学習モード）</li></ol>
+   <p class="gtip">途中でやめても、設定タブの「はじめての設定ガイド」から続きができます。</p>`},
+ {t:'マイク',h:()=>`<h3 id="gTitle">イヤホンのマイクをつなぐ</h3><p>純正イヤホン（EarPods）をiPhoneに挿してから、下のボタンを押してください。挿してあれば、iPhoneは自動でイヤホンのマイクを使います。</p>
+   <button type="button" class="gact" data-g="mic">${ctx?'マイクは開始済みです':'マイクを始める'}</button>
+   <div class="gmeter"><b id="gMeter"></b></div><div class="gtip" id="gLvT">音の大きさ</div>
+   <div class="gchk" id="gChk"></div><p class="gtip">マイクのボタン（イヤホンのリモコン部分の裏）を軽くこすると、メーターが動けばイヤホンのマイクが使われています。</p>`,
+  chk:()=>ctx&&ctx.state==='running'?{ok:1,m:'✓ マイクが聞き取っています'}:{m:'マイクを始めてください'}},
+ {t:'置き場所',h:()=>`<h3 id="gTitle">置き場所を決めて、レバーの音を確かめる</h3>
+   <ol><li>マイク（リモコン部分）を、<b>自分の台のスピーカー</b>（フェザーランプ付近）から10〜20cmのところに垂らします。台には貼りつけません</li><li>となりの台より自分の台に近いほど、となりの音を拾いません</li><li>そのまま普通に<b>3ゲーム</b>回してください</li></ol>
+   <div class="gmeter"><b id="gMeter"></b></div><div class="gtip" id="gLvT">音の大きさ</div>
+   <div class="gchk" id="gChk"></div>`,
+  enter:()=>{gLev=0},
+  chk:()=>!ctx?{m:'先にマイクを始めてください（前の画面）'}:gLev>=3?{ok:1,m:`✓ レバーの音を${gLev}回聞き取りました`}:{m:`レバーの音：${gLev}／3回${gLev===0&&gT>40?'（聞こえていません。マイクを台に近づけるか、設定タブの「ワンタッチ診断」で合わせてください）':''}`}},
+ {t:'クレジット',h:()=>`<h3 id="gTitle">クレジットを41枚以下にする</h3><p>クレジットが50枚を超えると、払い出しが電子音ではなく下皿へのメダルになり、音で数えられません。精算してから始めるのがおすすめです。</p>
+   <button type="button" class="gact" data-g="cr0">精算した（0枚）</button><button type="button" class="gact sub" data-g="cr15">15枚入れた</button>
+   <div class="gchk" id="gChk"></div><p class="gtip">打っている間もカウント画面でクレジットの目安を出し、41枚を超えそうになったら知らせます。</p>`,
+  chk:()=>S.credit!=null&&S.credit<=41?{ok:1,m:`✓ クレジット 約${Math.round(S.credit)}枚`}:S.credit!=null?{m:`クレジット 約${Math.round(S.credit)}枚：精算してください`}:{m:'どちらかのボタンを押してください'}},
+ {t:'数えない音',h:()=>`<h3 id="gTitle">数えない音を覚えさせる</h3><p>メダルを入れる音やMAXベットの音で数えてしまわないように、先に聞かせて覚えさせます。</p>
+   <ol><li>下のボタンを押す</li><li>15秒の間に、メダルを数枚入れる・MAXベットを押す・手でメダルを触る（レバーは叩かない）</li></ol>
+   <button type="button" class="gact" data-g="neg" id="gNeg">数えない音を覚えさせる（15秒）</button><div class="gchk" id="gChk"></div>`,
+  enter:()=>{GS[4].done=0},
+  chk:()=>!ctx?{m:'先にマイクを始めてください'}:lrn&&lrn.t<lrn.negUntil?{m:'覚えています… 音を鳴らしてください'}:GS[4].done?{ok:1,m:`✓ 数えない音を${GS[4].done}個覚えました`}:{m:'ボタンを押して始めてください（あとでやっても大丈夫です）'}},
+ {t:'学習モード',h:()=>`<h3 id="gTitle">役を覚えさせる（学習モード）</h3><p>学習モードをオンにしました。しばらく普通に打ち、<b>ベル・スイカ・チェリー・リプレイが揃ったら毎回カウント画面のパネルを押してください</b>。何も揃わなかったゲームは押しません。それが「ハズレ」の見本になります。</p>
+   <div class="gchk" id="gChk"></div><p class="gtip">各役3ゲーム・ハズレ10ゲームで、その役を自動で数え始めます。迷った音は数えません。この画面は閉じて打ち始めてOKです。進み具合は設定タブの学習モードにも出ます。</p>`,
+  enter:()=>{if(!S.learnMode){S.learnMode=true;save();syncSettings();renderLearn()}},
+  chk:()=>{const n=S.roles.map(r=>`${r.name} ${Math.min(LP.gMin,LX.g.filter(g=>g.k===r.name).length)}/${LP.gMin}`).join('・')+`・ハズレ ${Math.min(LP.hMin,LX.hn)}/${LP.hMin}`;
+    const M=LX.hn>=LP.hMin?lxMined:null,rd=M?S.roles.filter(r=>M.roles[r.name]&&M.roles[r.name].tp.length).map(r=>r.name):[];
+    return rd.length?{ok:1,m:`✓ 自動で数える役：${rd.join('・')}（${n}）`}:{m:n}}},
+ {t:'完了',h:()=>`<h3 id="gTitle">準備ができました</h3><p>あとは打つだけです。役が揃ったらパネルを押し続けると、どんどん自動で数えられるようになります。</p>
+   <p>間違って数えたときは、カウント画面の「直前の修正」で直してください。その音も覚え直します。</p><p class="gtip">うまくいかないときは、設定タブの「ワンタッチ診断」を使うか、履歴を見せてください。</p>`}];
+function gRender(){const i=S.guideStep||0,g=GS[i];
+  $('gStep').textContent=`${i+1} / ${GS.length}　${g.t}`;$('gDots').innerHTML=GS.map((_,k)=>`<i class="${k<i?'on':k===i?'now':''}"></i>`).join('');
+  $('gBody').innerHTML=g.h();$('gBack').hidden=i===0;$('gNext').textContent=i===GS.length-1?'はじめる':g.chk&&!g.chk().ok?'あとでやる・次へ':'次へ';gTick()}
+function gTick(){if($('guide').hidden)return;const g=GS[S.guideStep||0],m=$('gMeter');
+  if(m){const p=Math.max(0,Math.min(100,(gPk+70)*1.6));m.style.width=p+'%';$('gLvT').textContent=ctx?`音の大きさ ${Math.round(gPk)} dB`:'マイクが止まっています';gPk=Math.max(gLv,gPk-1.5)}
+  if(g.chk){const r=g.chk(),c=$('gChk');if(c){c.className='gchk '+(r.ok?'ok':'wait');c.textContent=r.m}$('gNext').textContent=r.ok?'次へ':(S.guideStep===GS.length-1?'はじめる':'あとでやる・次へ')}
+  const nb=$('gNeg');if(nb&&lrn&&lrn.t<lrn.negUntil)nb.textContent=$('lxNeg').textContent;else if(nb)nb.textContent='数えない音を覚えさせる（15秒）';
+  gT++;clearTimeout(gTick.t);gTick.t=setTimeout(gTick,120)}
+function gGo(i){S.guideStep=Math.max(0,Math.min(GS.length-1,i));gT=0;const g=GS[S.guideStep];if(g.enter)g.enter();save();gRender()}
+function gOpen(){$('guide').hidden=false;gGo(S.guideStep||0)}
+function gHide(done){$('guide').hidden=true;if(done){S.guideDone=true;S.guideStep=0}else S.guideDone=S.guideDone||'later';save()}
+$('gNext').addEventListener('click',()=>{const i=S.guideStep||0;if(i>=GS.length-1){gHide(true);showTab('count');return}gGo(i+1)});
+$('gBack').addEventListener('click',()=>gGo((S.guideStep||0)-1));
+$('gClose').addEventListener('click',()=>{gHide(false);toast('設定タブの「はじめての設定ガイド」から続きができます')});
+$('guideBtn').addEventListener('click',gOpen);
+$('gBody').addEventListener('click',async e=>{const b=e.target.closest('[data-g]');if(!b)return;const a=b.dataset.g;
+  if(a==='mic'&&!ctx){await start();gRender()}
+  if(a==='cr0')$('crZero').click();if(a==='cr15')$('crAdd').click();
+  if(a==='neg'){if(!lrn||!ctx){toast('先にマイクを始めてください');return}const n0=LX.ac;$('lxNeg').click();const w=()=>{if(lrn&&lrn.t<lrn.negUntil){setTimeout(w,300);return}GS[4].done=lrn?lrn.negN:0};setTimeout(w,500)}});
+function boot(d){load(d);lxLoad();syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo();if(!S.guideDone)gOpen()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
 }
