@@ -300,8 +300,12 @@ input[type=file]{font-size:15px;width:100%}
         <button type="button" data-hs="-1" aria-label="BIG中スイカを1減らす">−</button><button type="button" data-hs="1" aria-label="BIG中スイカを1増やす">＋</button></div>
     </div>
     <div>
-      <h3>フェザーランプ（ボーナス終了時）</h3>
-      <div class="cc" id="hFeather"></div>
+      <h3>フェザーランプ（BIG後）</h3>
+      <div class="cc c6" id="hFeather"></div>
+    </div>
+    <div>
+      <h3>フェザーランプ（REG後）</h3>
+      <div class="cc c6" id="hFeatherR"></div>
     </div>
     <div>
       <h3>REG中サイドランプ（スイカ揃い時）</h3>
@@ -514,7 +518,9 @@ function load(d){
   if(!S.v8){S.v8=true;if(!S.roles.some(r=>r.name==='リプレイ'))S.roles.push({name:'リプレイ',n:0})}
   const z={blue:0,yellow:0,green:0,red:0,rainbow:0};
   S.hint=Object.assign({bigSuika:0,bigGames:0,featherReg:{}},S.hint||{});
-  S.hint.feather=Object.assign({white:0},z,S.hint.feather||{});S.hint.side=Object.assign({},z,S.hint.side||{});
+  S.hint.feather=Object.assign({white:0},z,S.hint.feather||{});S.hint.featherReg=Object.assign({white:0},z,S.hint.featherReg||{});
+  /* v33：フェザーをBIG後（feather）とREG後（featherReg）に分けた。それまでの合計からREG後の分を引いてBIG後とする */
+  if(!S.v33){S.v33=true;for(const c in S.hint.feather)S.hint.feather[c]=Math.max(0,S.hint.feather[c]-(S.hint.featherReg[c]||0))}S.hint.side=Object.assign({},z,S.hint.side||{});
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
@@ -805,7 +811,7 @@ function renderAll(){
 }
 const COLORS_ALL=[['blue','青','#5b9bff'],['yellow','黄','#ffd23f'],['green','緑','#3ddc97'],['red','赤','#ff5a6e'],['white','白','#f3f1ec'],['rainbow','虹','linear-gradient(135deg,#ff5a6e,#ffd23f,#3ddc97,#5b9bff,#c77dff)']];
 /* 白はフェザーランプだけ */
-const COLORS=COLORS_ALL.filter(c=>c[0]!=='white'),colorsOf=kind=>kind==='feather'?COLORS_ALL:COLORS;
+const COLORS=COLORS_ALL.filter(c=>c[0]!=='white'),colorsOf=kind=>kind.startsWith('feather')?COLORS_ALL:COLORS;
 function chips(kind){
   const h=S.hint[kind],L=colorsOf(kind),tot=L.reduce((a,[k])=>a+(h[k]||0),0);
   return L.map(([k,n,bg])=>`<div><button type="button" class="c" style="background:${bg}" data-hc="${kind}:${k}" aria-label="${n}を1増やす">${n}<b>${h[k]||0}</b></button>
@@ -815,12 +821,19 @@ function chips(kind){
    数値：BIG・REG確率は公表値、ベル・BIG中スイカは kenslo65536.com の確率近似値。REG後フェザーの「〇以上濃厚」は1geki.jp の示唆内容 */
 const SJ={big:[256,246,235,224,212,199],reg:[642,585,537,489,442,399],bell:[7.131,7.093,7.09,7.016,6.973,6.97],suika:[42.9,38.9,36.2,32.3,30.0,28.0]};
 const SJMIN={blue:2,yellow:3,green:4,red:5,rainbow:6};
+/* REG中ビタ押し時サイドランプ（色の割合%）・BIG後フェザーランプ（色ごとの確率%、残りは白）：kenslo65536.com 解析情報（過去機種の公表値・推測値） */
+const SJSIDE={blue:[35.994,23.190,33.569,21.556,31.076,24.805],yellow:[23.991,34.781,22.380,32.336,20.718,24.805],green:[23.991,16.789,26.369,18.365,28.691,24.805],red:[16.002,25.191,17.581,27.545,19.124,24.805],rainbow:[0.021,0.049,0.101,0.197,0.391,0.781]};
+const SJFB={blue:[3.67,4.06,4.30,4.88,5.36,5.77],yellow:[2.87,3.01,3.53,3.85,4.10,4.50],green:[1.92,2.07,2.33,2.52,2.67,3.07],red:[1.28,1.37,1.50,1.57,1.74,1.89],rainbow:[0.01,0.04,0.06,0.07,0.20,0.40]};
 function sjCalc(){const B=S.bon,G=+S.games||0,big=B.bigP+B.bigW+B.big,reg=B.reg+B.regRed+B.regW,bell=(S.counts.normal||{})['ベル']||0;
   const bg=S.hint.bigGames||big*21,su=S.hint.bigSuika||0,R=S.hint.featherReg||{};let mn=1;for(const c in R)if(R[c]>0&&SJMIN[c])mn=Math.max(mn,SJMIN[c]);
   const binom=(k,n,p)=>k*Math.log(p)+(n-k)*Math.log(1-p),L=[0,0,0,0,0,0],use=[];
   if(G>0){for(let i=0;i<6;i++)L[i]+=binom(big,G,1/SJ.big[i])+binom(reg,G,1/SJ.reg[i]);use.push('BIG・REG')}
   if(S.sjBell!==false&&G>0&&bell>0){for(let i=0;i<6;i++)L[i]+=binom(bell,G,1/SJ.bell[i]);use.push('ベル')}
   if(bg>0&&big>0){for(let i=0;i<6;i++)L[i]+=binom(su,bg,1/SJ.suika[i]);use.push('BIG中スイカ')}
+  {const Sd=S.hint.side||{};let n=0;for(const c in SJSIDE)n+=Sd[c]||0;
+    if(n){for(let i=0;i<6;i++)for(const c in SJSIDE)L[i]+=(Sd[c]||0)*Math.log(SJSIDE[c][i]/100);use.push('REG中サイドランプ')}}
+  {const F=S.hint.feather||{};let n=0;for(const c of Object.keys(SJFB).concat('white'))n+=F[c]||0;
+    if(n){for(let i=0;i<6;i++){let col=0;for(const c in SJFB){L[i]+=(F[c]||0)*Math.log(SJFB[c][i]/100);col+=SJFB[c][i]/100}L[i]+=(F.white||0)*Math.log(1-col)}use.push('BIG後フェザー')}}
   for(let i=0;i<6;i++)if(i+1<mn)L[i]=-Infinity;if(mn>1)use.push(`REG後フェザー（設定${mn}以上）`);
   const m=Math.max(...L),w=L.map(x=>Math.exp(x-m)),t=w.reduce((a,b)=>a+b,0);
   return{G,big,reg,bell,bg,su,mn,use,p:w.map(x=>x/t)}}
@@ -834,18 +847,18 @@ function renderSJ(){const r=sjCalc(),f=(n,d)=>n>0?'1/'+(d/n).toFixed(d/n<20?2:0)
     `<tr class="me"><td>いま</td><td>${f(r.big,r.G)}</td><td>${f(r.reg,r.G)}</td><td>${f(r.bell,r.G)}</td><td>${f(r.su,r.bg)}</td></tr>`+
     SJ.big.map((_,i)=>`<tr><td>設定${i+1}</td><td>1/${SJ.big[i]}</td><td>1/${SJ.reg[i]}</td><td>1/${SJ.bell[i]}</td><td>1/${SJ.suika[i]}</td></tr>`).join('')+`</table>`;
   h+=`<div class="chk" style="margin-top:8px"><input type="checkbox" id="sjBell"${S.sjBell!==false?' checked':''}><label for="sjBell">ベル確率も使う（ベルを取りこぼさず数えられているとき）</label></div>`;
-  h+=`<p class="mute" style="margin:6px 0 0">${r.G}G・BIG ${r.big}・REG ${r.reg}・ベル ${r.bell}・BIG中スイカ ${r.su}/${r.bg}G${S.hint.bigGames?'':'（BIGは1回21Gで計算）'}。REG後のフェザーは、ボーナス終了時の質問で答えた色を使います（青＝2以上、黄＝3以上、緑＝4以上、赤＝5以上、虹＝6濃厚）。BIG後のフェザーとサイドランプは示唆が数値になっていないので計算に入れていません。数値の出典：BIG・REGは公表値、ベル・BIG中スイカは kenslo65536.com の近似値。</p>`;
+  h+=`<p class="mute" style="margin:6px 0 0">${r.G}G・BIG ${r.big}・REG ${r.reg}・ベル ${r.bell}・BIG中スイカ ${r.su}/${r.bg}G${S.hint.bigGames?'':'（BIGは1回21Gで計算）'}。REG後フェザー：青＝2以上、黄＝3以上、緑＝4以上、赤＝5以上、虹＝6確定。BIG後フェザーは白も数えてください（白の割合も判別に使います）。数値の出典：BIG・REGは公表値。ベル・BIG中スイカ・サイドランプ・BIG後フェザーは kenslo65536.com 解析情報（BIG後フェザーとサイドランプは過去機種の値をもとにした目安）。</p>`;
   $('sj').innerHTML=h}
 $('sj').addEventListener('change',e=>{if(e.target.id==='sjBell'){S.sjBell=e.target.checked;save();renderSJ()}});
 function renderHint(){renderSJ();
   const B=S.bon,big=B.bigP+B.bigW+B.big,n=S.hint.bigSuika;
   $('hSuika').textContent=n;
   $('hSuikaR').textContent=big?`BIG ${big}回中・1回あたり${(n/big).toFixed(2)}回`:'BIGはまだ0回';
-  $('hFeather').innerHTML=chips('feather');$('hFeather').classList.add('c6');$('hSide').innerHTML=chips('side');
+  $('hFeather').innerHTML=chips('feather');$('hFeatherR').innerHTML=chips('featherReg');$('hSide').innerHTML=chips('side');
   const A=S.ask;
   if(!A){$('ask').hidden=true;return}
   $('ask').hidden=false;
-  const row=(kind,q)=>`<p>${q}</p><div class="colors${kind==='feather'?' c6':''}">${colorsOf(kind).map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
+  const row=(kind,q)=>`<p>${q}</p><div class="colors${kind.startsWith('feather')?' c6':''}">${colorsOf(kind).map(([k,n,bg])=>`<button type="button" style="background:${bg}" data-ask="${kind}:${k}">${n}</button>`).join('')}</div>`;
   $('ask').innerHTML=`<p style="color:var(--yel)">クレジットが41枚を超えていたら、精算ボタンで一度メダルを出してから打ち直してください（50枚を超えると払い出しが電子音で鳴らず、ベルを数えられません）。</p>`+(A.feather?'':row('feather','フェザーランプの色は？'))+(A.reg&&!A.side?row('side','REG中のサイドランプの色は？（スイカを揃えたとき）'):'')+
     (A.credit?'':`<p>今のクレジット（精算したら0）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askC" inputmode="numeric" min="0" max="50" placeholder="枚数" style="flex:1"><button type="button" data-ask="credit">合わせる</button></div>`)+
     (A.games?'':`<p>データカウンターの総ゲーム数（ずれていたら合わせる）</p><div class="row" style="margin-bottom:10px"><input type="number" id="askG" inputmode="numeric" min="0" value="${esc(S.games)}" style="flex:1"><button type="button" data-ask="games">合わせる</button></div>`)+
@@ -1040,8 +1053,8 @@ $('ask').addEventListener('click',e=>{
   else if(b.dataset.ask==='credit'){const v=$('askC').value;if(v!==''){setCredit(+v)}S.ask.credit=true;if(askDone())S.ask=null}
   else if(b.dataset.ask==='games'){const v=$('askG').value;if(v!==''){if(v!==String(S.games))log(`総ゲーム数を${S.games||0}→${v}に合わせた`);S.games=v;$('games').value=v}S.ask.games=true;
     if(askDone())S.ask=null}
-  else{const [k,col]=b.dataset.ask.split(':'),reg=!!S.ask.reg;act('ランプの色',()=>{S.hint[k][col]++;if(k==='feather'&&reg){const R=S.hint.featherReg||(S.hint.featherReg={});R[col]=(R[col]||0)+1}});S.ask[k]=true;tap();
-    const nm=COLORS_ALL.find(x=>x[0]===col)[1];log(`${k==='feather'?'フェザーランプ':'サイドランプ'}：${nm}`);
+  else{const [k,col]=b.dataset.ask.split(':'),reg=!!S.ask.reg;act('ランプの色',()=>{S.hint[k==='feather'&&reg?'featherReg':k][col]++});S.ask[k]=true;tap();
+    const nm=COLORS_ALL.find(x=>x[0]===col)[1];log(`${k==='feather'?(reg?'REG後':'BIG後')+'フェザーランプ':'サイドランプ'}：${nm}`);
     if(askDone())S.ask=null}
   save();renderAll();
 });
@@ -1097,7 +1110,7 @@ $('fixBtns').addEventListener('click',e=>{const b=e.target.closest('[data-fix]')
 $('games').addEventListener('input',e=>{S.games=e.target.value;save();renderAll()});
 $('reset').addEventListener('click',()=>{
   const b=$('reset');
-  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,bigGames:0,featherReg:{},feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
+  if(b.dataset.c){S.counts={normal:{},bonus:{}};S.bon={bigP:0,bigW:0,big:0,reg:0,regRed:0,regW:0,prem:0};S.cur=null;S.log=[];S.last=null;S.ask=null;S.hint={bigSuika:0,bigGames:0,featherReg:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},feather:{blue:0,yellow:0,green:0,red:0,white:0,rainbow:0},side:{blue:0,yellow:0,green:0,red:0,rainbow:0}};recent=[];undoStack.length=0;S.games='';$('games').value='';S.credit=null;$('crIn').value='';$('est').textContent='–';$('lastv').textContent='—';updUndo();save();renderAll();b.textContent='カウントをリセット';toast('リセットしました');delete b.dataset.c}
   else{b.dataset.c=1;b.textContent='もう一度押すとリセット（G数・ボーナス回数も0になります）';setTimeout(()=>{b.textContent='カウントをリセット';delete b.dataset.c},3000)}
 });
 $('slots').addEventListener('click',e=>{
