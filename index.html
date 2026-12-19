@@ -301,8 +301,8 @@ input[type=file]{font-size:15px;width:100%}
     <div class="chk"><input type="checkbox" id="learnMode"><label for="learnMode">学習モード（揃った役を毎回押す）</label></div>
     <div class="chk"><input type="checkbox" id="lrnAuto"><label for="lrnAuto">学習した音で自動で数える</label></div>
     <div id="lxStat" class="mute"></div>
-    <button type="button" id="lxNeg" disabled>メダル投入・ベットの音を「数えない音」として覚える（10秒）</button>
-    <p class="mute">マイク開始中に押して、10秒の間にメダルを入れたりMAXベットを押したりしてください（レバーは叩かない）。その音を「数えない音」として覚え、似た音では数えなくなります。</p>
+    <button type="button" id="lxNeg" disabled>数えない音を覚えさせる（15秒）</button>
+    <p class="mute">マイク開始中に押して、15秒の間にメダルを入れる・MAXベット・手でメダルを触るなど、数えてほしくない音を鳴らしてください（レバーは叩かない）。その音を「数えない音」として覚え、似た音では数えなくなります。</p>
     <button type="button" id="lxClear">学習データを消す</button>
   </div>
 
@@ -1357,9 +1357,9 @@ function renderLearn(){
 }
 $('learnMode').addEventListener('change',()=>{renderLearn();toast(S.learnMode?'学習モードをオンにしました':'学習モードをオフにしました')});
 $('lxClear').addEventListener('click',()=>{const b=$('lxClear');if(b.dataset.c){LX={g:[],h:[],hn:0,ac:0};lxMined=null;lxSave();renderLearn();b.textContent='学習データを消す';delete b.dataset.c;toast('学習データを消しました')}else{b.dataset.c=1;b.textContent='もう一度押すと消えます';setTimeout(()=>{b.textContent='学習データを消す';delete b.dataset.c},3000)}});
-$('lxNeg').addEventListener('click',()=>{if(!lrn||lrn.t<lrn.negUntil)return;lrn.negUntil=lrn.t+10000;lrn.negN=0;const b=$('lxNeg'),t0=Date.now();
-  const tick=()=>{const s=10-Math.floor((Date.now()-t0)/1000);if(s>0){b.textContent=`覚えています… あと${s}秒（メダルを入れる・ベットする）`;setTimeout(tick,250);return}
-    b.textContent='メダル投入・ベットの音を「数えない音」として覚える（10秒）';lxMined=null;lxSave();renderLearn();toast(`数えない音を${lrn.negN}個覚えました`);log(`数えない音（メダル投入・ベットなど）を${lrn.negN}個覚えた`);save();renderAll()};tick()});
+$('lxNeg').addEventListener('click',()=>{if(!lrn||lrn.t<lrn.negUntil)return;lrn.negUntil=lrn.t+15000;lrn.negN=0;const b=$('lxNeg'),t0=Date.now();
+  const tick=()=>{const s=15-Math.floor((Date.now()-t0)/1000);if(s>0){b.textContent=`覚えています… あと${s}秒`;setTimeout(tick,250);return}
+    b.textContent='数えない音を覚えさせる（15秒）';lxMined=null;lxSave();renderLearn();toast(`数えない音を${lrn.negN}個覚えました`);log(`数えない音（メダル投入・ベットなど）を${lrn.negN}個覚えた`);save();renderAll()};tick()});
 function boot(d){load(d);lxLoad();syncSettings();renderRoles();renderAll();applyFlip();showTab(S.tab||'count',true);updUndo()}
 const hot=window.claude&&window.claude.hot;
 if(hot){hot.snapshot(()=>S);hot.ready?hot.ready(boot):boot(hot.data)}else boot();
